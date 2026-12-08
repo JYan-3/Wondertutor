@@ -286,11 +286,8 @@ export default function Signup() {
       )}
 
       {step === 1 && role === 'PARENT' && (
-        <div className="mx-auto mt-6 grid max-w-[68.75rem] overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-card md:grid-cols-[260px_1fr]">
-          {/* one card: the menu panel and the form share a single box, separated only by a thin divider */}
-          {/* The side panel is as tall as the form next to it: the menu stays on top and the picture fills the rest, anchored to the bottom */}
-          <aside className="flex flex-col overflow-hidden border-b border-brand-100 bg-brand-25 p-3 md:border-b-0 md:border-r">
-           <div className="space-y-1.5">
+        <AccountCard role="PARENT" onSubmit={next} sidebar={
+          <div className="space-y-1.5">
             {active.map((s) => (
               <button
                 key={s.id}
@@ -308,23 +305,8 @@ export default function Signup() {
                 {isDone(s.id) && <Icon name="check-circle" className="ml-auto h-4 w-4 shrink-0 text-ok" aria-label="Completed" />}
               </button>
             ))}
-           </div>
-            {/* the whole illustration at its natural shape, sitting at the bottom of the panel (menu on top, picture below) */}
-            <div className="mt-auto hidden pt-4 md:block">
-              <img
-                src={role === 'PARENT' ? '/img/art/signup-parent.jpg' : '/img/art/signup-tutor.jpg'}
-                alt="" aria-hidden="true"
-                className="-mx-3 -mb-3 block w-[calc(100%+1.5rem)] max-w-none [mask-image:linear-gradient(to_top,black_72%,transparent)]"
-              />
-            </div>
-          </aside>
-
-          <form onSubmit={next} noValidate className="p-6 md:p-8">
-            <h1 className="font-display text-3xl font-bold text-navy">Create Your {role === 'PARENT' ? 'Parent' : 'Tutor'} Account</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {role === 'PARENT' ? "Let's set up your profile to get started." : 'Build your profile and let parents discover your expertise.'}
-            </p>
-
+          </div>
+        }>
             <div className="mt-5 rounded-xl border border-brand-100 bg-brand-25 p-5">
               {/* Every section is laid out in the same grid cell and the inactive ones are only hidden, so the card is always as tall as the
                   tallest section and switching sections never moves the footer. (invisible = not focusable and skipped by screen readers) */}
@@ -386,8 +368,7 @@ export default function Signup() {
               {busy ? 'Creating account…' : idx < active.length - 1 ? 'Next' : 'Create Account'}
               {!busy && <Icon name="arrow-right" className="h-4 w-4" />}
             </button>
-          </form>
-        </div>
+        </AccountCard>
       )}
 
       {step === 2 && (
@@ -442,8 +423,31 @@ function Stepper({ steps, step }) {
   )
 }
 
-// Tutor account step (mockup 03): only what is needed to log in. Teaching details, documents and photo come in the
-// profile setup after the email is verified, so the left panel tells the tutor what happens next.
+function AccountCard({ role, sidebar, onSubmit, children }) {
+  const tutor = role === 'TUTOR'
+  return (
+    <div className="mx-auto mt-6 grid max-w-[68.75rem] overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-card md:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className={`${tutor ? 'hidden md:flex' : 'flex'} flex-col overflow-hidden border-b border-brand-100 bg-brand-25 p-3 md:border-b-0 md:border-r`}>
+        {sidebar}
+        <div className="mt-auto hidden pt-4 md:block">
+          <img
+            src={tutor ? '/img/art/signup-tutor.jpg' : '/img/art/signup-parent.jpg'}
+            alt=""
+            className="-mx-3 -mb-3 block w-[calc(100%+1.5rem)] max-w-none [mask-image:linear-gradient(to_top,black_72%,transparent)]"
+          />
+        </div>
+      </aside>
+      <form onSubmit={onSubmit} noValidate aria-labelledby="signup-account-title" className={`min-w-0 md:p-8 ${tutor ? 'p-4 sm:p-6' : 'p-6'}`}>
+        <h1 id="signup-account-title" className="font-display text-3xl font-bold text-navy">Create Your {tutor ? 'Tutor' : 'Parent'} Account</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {tutor ? 'Set up your account to get started. You’ll add your teaching details after verification.' : "Let's set up your profile to get started."}
+        </p>
+        {children}
+      </form>
+    </div>
+  )
+}
+
 // The consent tick box (PDPA). The wording keeps "Terms of Use" and adds the Privacy Notice, which opens in a new tab
 // so nothing already typed is lost.
 function ConsentBox({ checked, onChange }) {
@@ -458,38 +462,23 @@ function ConsentBox({ checked, onChange }) {
 function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, setError, busy, onSubmit }) {
   const mismatch = form.confirmPassword && form.password !== form.confirmPassword
   return (
-    <div className="mx-auto mt-6 grid max-w-[68.75rem] gap-5 md:grid-cols-[300px_1fr]">
-      <aside className="space-y-4">
-        <div className="rounded-2xl bg-navy p-6 text-white">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-100 px-3 py-1 text-xs font-semibold text-amber-900">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-700" /> Tutor account
-          </span>
-          <h1 className="mt-3 font-display text-2xl font-bold">Create your account</h1>
-          <p className="mt-2 text-sm text-brand-100">Just the essentials for now. You'll build your teaching profile after your email is verified.</p>
+    <AccountCard role="TUTOR" onSubmit={onSubmit} sidebar={
+      <div>
+        <div className="flex min-h-11 items-center gap-3 rounded-lg border border-brand-500 bg-white px-4 py-3 text-sm font-medium text-brand-600 shadow-card">
+          <Icon name="user" className="h-[18px] w-[18px] shrink-0" />
+          Account details
         </div>
-        <div className="rounded-2xl border border-brand-100 bg-white p-6 shadow-card">
-          <h2 className="font-display text-base font-bold text-navy">What happens next</h2>
-          <ol className="mt-3 space-y-4 text-sm">
-            {[
-              ['bg-brand-500', 'Verify your email', `6-digit code, valid ${OTP_MINUTES} minutes`],
-              ['bg-accent', 'Set up your profile', 'Subjects, rate, photo, documents'],
-              ['bg-ok', 'Admin review', 'Verified badge and higher in search once approved'],
-            ].map(([dot, title, sub]) => (
-              <li key={title} className="flex gap-3">
-                <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-                <span><b className="block text-navy">{title}</b><span className="text-slate-600">{sub}</span></span>
-              </li>
-            ))}
-          </ol>
+        <p className="mt-3 px-4 text-sm text-slate-600">Add your subjects, hourly rate and qualifications during profile setup.</p>
+      </div>
+    }>
+      <div className="mt-5 rounded-xl border border-brand-100 bg-brand-25 p-4 sm:p-5">
+        <div className="mx-auto max-w-sm">
+          <GoogleButton role="TUTOR" acceptedPrivacy onError={setError} text="signup_with" label="Sign up with Google" />
+          <p className="mt-1 text-center text-xs text-slate-600">By continuing with Google you agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Terms of Use and Privacy Notice</Link>.</p>
         </div>
-      </aside>
-
-      <form onSubmit={onSubmit} noValidate aria-label="Create your tutor account" className="rounded-2xl border border-brand-100 bg-white p-6 shadow-card md:p-8">
-        <GoogleButton role="TUTOR" acceptedPrivacy onError={setError} text="signup_with" label="Sign up with Google" />
-        <p className="mt-1 text-center text-xs text-slate-600">By continuing with Google you agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Terms of Use and Privacy Notice</Link>.</p>
-        <div className="my-4 flex items-center gap-3 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-200" /> or use your email <span className="h-px flex-1 bg-slate-200" /></div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
+        <div className="my-4 flex items-center gap-3 text-xs text-slate-600"><span className="h-px flex-1 bg-brand-100" /> or use your email <span className="h-px flex-1 bg-brand-100" /></div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="lg:col-span-2">
             <Input label="Full name" required value={form.fullName} onChange={set('fullName')} placeholder="e.g. Daniel Tan" autoComplete="name" />
           </div>
           <Input label="Email address" required type="email" value={form.email} onChange={set('email')} placeholder="you@example.com" autoComplete="email" />
@@ -505,21 +494,21 @@ function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, setError,
             )}
           </div>
         </div>
-        <div className="mt-4"><Recaptcha onToken={setCaptcha} /></div>
+        <div className="mt-4"><Recaptcha onToken={setCaptcha} compact /></div>
         <ConsentBox checked={terms} onChange={setTerms} />
-        <div className="mt-2 min-h-6 text-sm" aria-live="polite">
-          {error && (
-            <p role="alert" className="flex items-start gap-1.5 font-medium text-red-700">
-              <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" /> {error}
-            </p>
-          )}
-        </div>
-        <button disabled={busy} className="btn-primary mt-2 h-12 w-full text-base">{busy ? 'Creating account…' : 'Create account and send code'}</button>
-        <p className="mt-3 text-center text-xs text-slate-600">
-          Google sign-up skips the CAPTCHA and email code because Google has already verified your email.
-        </p>
-      </form>
-    </div>
+      </div>
+      <div className="mt-3 min-h-6 text-sm" aria-live="polite">
+        {error && (
+          <p role="alert" className="flex items-start gap-1.5 font-medium text-red-700">
+            <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          </p>
+        )}
+      </div>
+      <button disabled={busy} className="btn-primary mt-2 h-12 w-full text-sm sm:text-base">
+        {busy ? 'Creating account…' : 'Create account and send code'}
+        {!busy && <Icon name="arrow-right" className="h-4 w-4" />}
+      </button>
+    </AccountCard>
   )
 }
 
@@ -572,10 +561,10 @@ function Phone({ label, required, value, onChange }) {
     <label className="block">
       <span className="mb-1.5 block text-sm font-semibold text-navy">{label} {required && <span className="text-red-500">*</span>}</span>
       <div className="flex gap-2">
-        <span className="flex h-11 w-24 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-navy">
+        <span className="flex h-11 w-16 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-navy sm:w-24">
           <span className="rounded bg-brand-50 px-1 text-[10px] font-bold text-brand-500">MY</span> +60
         </span>
-        <input className="input h-11" inputMode="tel" placeholder="e.g. 12 345 6789" value={value} onChange={onChange} />
+        <input className="input h-11 min-w-0" inputMode="tel" placeholder="e.g. 12 345 6789" value={value} onChange={onChange} />
       </div>
     </label>
   )
