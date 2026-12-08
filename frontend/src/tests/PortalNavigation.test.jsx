@@ -44,3 +44,23 @@ test.each([
   expect(reopened.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
   expect(reopened.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
 })
+
+test('the tutor footer groups profile actions under Account and opens the tutor guide', async () => {
+  sessionUser = { id: 1, role: 'TUTOR', fullName: 'Test Tutor' }
+  render(<MemoryRouter initialEntries={['/tutor']}><Routes>
+    <Route element={<AppLayout />}><Route path="/tutor/*" element={<CurrentPage />} /></Route>
+    <Route path="/for-tutors" element={<h1>Tutor guide</h1>} />
+  </Routes></MemoryRouter>)
+
+  const footer = within(screen.getByRole('contentinfo'))
+  const account = within(footer.getByRole('navigation', { name: 'Account' }))
+  const shortcuts = within(footer.getByRole('navigation', { name: 'Portal shortcuts' }))
+  expect(account.getByRole('link', { name: 'My Profile' })).toHaveAttribute('href', '/tutor/profile')
+  expect(account.getByRole('link', { name: 'Edit teaching profile' })).toHaveAttribute('href', '/tutor/setup')
+  expect(account.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(shortcuts.queryByRole('link', { name: 'My Profile' })).not.toBeInTheDocument()
+  expect(shortcuts.getByRole('link', { name: 'Earnings' })).toHaveAttribute('href', '/tutor/earnings')
+
+  await userEvent.click(footer.getByRole('link', { name: 'Open the tutor guide' }))
+  expect(screen.getByRole('heading', { name: 'Tutor guide' })).toBeInTheDocument()
+})

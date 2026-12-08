@@ -303,12 +303,15 @@ const ACCOUNT_LINKS = {
     ['/parent/complaints', 'My Complaints', 'shield'],
     ['/parent/help', 'Help & FAQs', 'info'],
   ],
-  TUTOR: [],
+  TUTOR: [
+    ['/tutor/profile', 'My Profile', 'user'],
+    ['/tutor/setup', 'Edit teaching profile', 'edit'],
+  ],
   ADMIN: [],
 }
 const HELP = {
   PARENT: { text: 'A problem with a booking, payment or tutor? Tell our admin team and track the reply.', to: '/parent/complaints', cta: 'Report an issue' },
-  TUTOR: { text: 'Questions about bookings or payouts? The WonderTutor admin team can help.', to: null },
+  TUTOR: { text: 'Find help with your teaching profile, availability, bookings and withdrawals.', to: '/for-tutors', cta: 'Open the tutor guide' },
   ADMIN: { text: 'You are signed in as an administrator. Actions here affect parents and tutors.', to: null },
 }
 
@@ -316,19 +319,21 @@ function AppFooter({ items }) {
   const { user } = useAuth()
   const account = ACCOUNT_LINKS[user.role] || []
   const help = HELP[user.role]
-  const link = 'inline-flex min-h-9 items-center text-slate-700 hover:text-brand-600 hover:underline'
+  const isTutor = user.role === 'TUTOR'
+  const shortcuts = isTutor ? items.filter(([to]) => !account.some(([accountTo]) => accountTo === to)) : items
+  const link = `inline-flex items-center text-slate-700 hover:text-brand-600 hover:underline ${isTutor ? 'min-h-11 md:min-h-9' : 'min-h-9'}`
 
   return (
     <footer className="brand-footer mt-auto border-t border-brand-100 bg-brand-50 text-sm text-slate-700">
-      <div className="mx-auto grid max-w-[81.25rem] gap-8 px-4 py-8 md:grid-cols-[1.3fr_1fr_1fr_1.4fr] md:px-8">
-        <div>
-          <Logo className="h-8" />
+      <div className={`mx-auto grid max-w-[81.25rem] gap-8 px-4 py-8 md:grid-cols-[1.3fr_1fr_1fr_1.4fr] md:px-8 ${isTutor ? 'grid-cols-2' : ''}`}>
+        <div className={isTutor ? 'col-span-2 md:col-span-1' : undefined}>
+          <Logo className={isTutor ? 'h-8 max-w-full object-contain' : 'h-8'} />
           <p className="mt-2 max-w-xs text-slate-600">Learn Today, Brighter Tomorrow.</p>
         </div>
         <nav aria-label="Portal shortcuts">
           <h2 className="mb-2 text-base font-bold text-navy">Quick Links</h2>
           <ul className="space-y-0.5">
-            {items.map(([to, label]) => <li key={to}><Link to={to} className={link}>{label}</Link></li>)}
+            {shortcuts.map(([to, label]) => <li key={to}><Link to={to} className={link}>{label}</Link></li>)}
           </ul>
         </nav>
         <nav aria-label="Account">
@@ -341,7 +346,7 @@ function AppFooter({ items }) {
           </ul>
         </nav>
         {help && (
-          <div>
+          <div className={isTutor ? 'col-span-2 md:col-span-1' : undefined}>
             <h2 className="mb-2 text-base font-bold text-navy">Need Help?</h2>
             <p className="text-slate-600">{help.text}</p>
             {help.to && <Link to={help.to} className="btn-outline mt-3 min-h-11">{help.cta}</Link>}
