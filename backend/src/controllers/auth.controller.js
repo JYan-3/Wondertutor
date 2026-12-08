@@ -122,7 +122,13 @@ export async function register(req, res) {
     })
   })
 
-  await issueOtp(data.email)
+  try {
+    await issueOtp(data.email)
+  } catch (err) {
+    // Signing up again inside the 60-second wait: the details above are already saved and the code sent a moment
+    // ago still works for them, so this is not an error for the user
+    if (!(existing && err.status === 429)) throw err
+  }
   res.status(201).json({ message: 'Account created. Please check your email for the verification code.' })
 }
 

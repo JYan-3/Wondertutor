@@ -2,9 +2,10 @@
 // so the message the parent sees here is the same one the server would give (the server still checks everything).
 // Each check returns an error message, or '' when the value is fine.
 
-export const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The same pattern the server's email rule uses, so an address accepted here is not refused after submitting
+export const EMAIL_OK = /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
 const NAME_CHARS = /^[\p{L}\p{M}][\p{L}\p{M} .'\-/@()]*$/u
-const MY_PHONE = /^\+60(1\d{8,9}|[3-9]\d{7,8})$/
+const MY_PHONE = /^\+60(1[15]\d{8}|1[02-46-9]\d{7}|[3-9]\d{7,8})$/
 
 export function checkEmail(v) {
   const s = (v || '').trim()
@@ -18,12 +19,13 @@ export function checkName(v, label = 'Full name', max = 80) {
   if (!s) return `Enter the ${label.toLowerCase()}.`
   if (s.length < 2) return `${label} must be at least 2 characters.`
   if (s.length > max) return `${label} must be ${max} characters or fewer.`
-  if (!NAME_CHARS.test(s)) return `${label} can only contain letters, spaces and . ' - /`
+  if (!NAME_CHARS.test(s)) return `${label} can only contain letters, spaces and . ' - / @ ( )`
   return ''
 }
 
 // Phone numbers are sent in international form (+60123456789), like the server stores them.
-//  - Without a "+" the number is Malaysian: "012-345 6789", "03-1234 5678" and so on.
+//  - Without a "+" the number is Malaysian: "012-345 6789", "03-1234 5678" and so on. Mobile numbers are 01X + 7 digits,
+//    except 011 and 015 which have 8.
 //  - With a "+" the country code is taken as given. "+60..." is checked as Malaysian, any other country only for a sensible
 //    length (an international number has at most 15 digits).
 // Returns the international form, or null when it cannot be a phone number.
@@ -51,7 +53,7 @@ export function checkPassword(v) {
   if (s.length < 8) return 'Password must be at least 8 characters.'
   if (s.length > 72) return 'Password must be 72 characters or fewer.'
   if (new TextEncoder().encode(s).length > 72) return 'Password must be 72 UTF-8 bytes or fewer; use fewer non-English characters.'
-  if (!/[A-Za-z]/.test(s) || !/\d/.test(s)) return 'Password must contain a letter and a number.'
+  if (!/\p{L}/u.test(s) || !/\d/.test(s)) return 'Password must contain a letter and a number.'
   return ''
 }
 

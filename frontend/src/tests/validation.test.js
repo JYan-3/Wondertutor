@@ -14,9 +14,20 @@ describe('form validation rules (same as the server)', () => {
     expect(checkPhone('0123456789')).toBe('')
   })
 
+  test('Malaysian mobile numbers have the right length for their prefix', () => {
+    expect(checkPhone('011-2345 6789')).toBe('') // 011 and 015 have one more digit
+    expect(checkPhone('015-4600 1234')).toBe('')
+    expect(checkPhone('01234567890')).toContain('valid Malaysian') // one digit too many for 012
+    expect(checkPhone('011-234 5678')).toContain('valid Malaysian') // one digit short for 011
+  })
+
   test('names allow Malaysian name forms but not digits or symbols', () => {
     for (const ok of ['Miki Lim', 'Rajesh a/l Kumar', 'Nur Aisyah binti Ahmad', '陈小明', "O'Neil"]) expect(checkName(ok)).toBe('')
     expect(checkName('Miki123')).toContain('only contain letters')
+    // the alias and bracket forms are allowed, and the message lists every character that is
+    expect(checkName('Lim Ah Kow @ David Lim')).toBe('')
+    expect(checkName('Siti (Aisyah)')).toBe('')
+    expect(checkName('Miki_Lim')).toBe("Full name can only contain letters, spaces and . ' - / @ ( )")
     expect(checkName('M')).toContain('at least 2')
     expect(checkName('a'.repeat(61), "Child's name", 60)).toContain('60 characters')
   })
@@ -24,6 +35,11 @@ describe('form validation rules (same as the server)', () => {
   test('email and password', () => {
     expect(checkEmail('miki@example.com')).toBe('')
     expect(checkEmail('miki@')).toContain('valid email')
+    // addresses the server refuses are refused here too, before anything is sent
+    for (const bad of ['a@b.c', 'user@domain..com', '.user@gmail.com', 'us..er@gmail.com', 'user@gmail.c0m', 'user@-domain.com']) expect(checkEmail(bad)).toContain('valid email')
+    for (const ok of ["o'neil+tutor@mail.example.my", 'A_b-c.d@sub.example.com']) expect(checkEmail(ok)).toBe('')
+    expect(checkPassword('пароль123')).toBe('') // a letter in any script counts as a letter
+    expect(checkPassword('12345678')).toContain('letter and a number')
     expect(checkPassword('Parent1234')).toBe('')
     expect(checkPassword('short1')).toContain('at least 8')
     expect(checkPassword('onlyletters')).toContain('letter and a number')

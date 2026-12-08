@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -148,7 +148,7 @@ describe('signup: parent sections', () => {
     await next() // preferences are optional: Create Account, but the box is not ticked
     expect(await screen.findByRole('alert')).toHaveTextContent(/Privacy Notice/)
     expect(api.post.mock.calls.find(([u]) => u === '/auth/register')).toBeUndefined()
-    const link = screen.getByRole('link', { name: /Terms of Use and Privacy Notice/ })
+    const link = screen.getByRole('link', { name: 'Privacy Notice' })
     expect(link).toHaveAttribute('href', '/privacy')
     expect(link).toHaveAttribute('target', '_blank')
   })
@@ -192,14 +192,14 @@ describe('signup: tutor', () => {
     await openTutorForm()
     await fillTutor()
     await create()
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Terms of Use/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/agree to the Privacy Notice/)
     expect(api.post.mock.calls.find(([u]) => u === '/auth/register')).toBeUndefined()
   })
 
   test('sends only the account fields, then shows the code step with the real code rules', async () => {
     await openTutorForm()
     await fillTutor()
-    await userEvent.click(screen.getByRole('checkbox', { name: /Terms of Use/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
     await create()
     const [, body] = api.post.mock.calls.find(([u]) => u === '/auth/register')
     expect(body).toEqual({ role: 'TUTOR', fullName: 'Daniel Tan', email: 'daniel@example.com', phone: '+60123456789', password: 'Tutor1234', acceptedPrivacy: true })
@@ -212,7 +212,7 @@ describe('signup: tutor', () => {
   test('the code boxes move forward while typing and accept a pasted code', async () => {
     await openTutorForm()
     await fillTutor()
-    await userEvent.click(screen.getByRole('checkbox', { name: /Terms of Use/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
     await create()
     await screen.findByText('Check your email')
     await userEvent.type(screen.getByLabelText('Digit 1 of 6'), '12')
@@ -240,7 +240,7 @@ describe('signup: tutor', () => {
     const secure = within(screen.getByRole('region', { name: 'Secure your account' }))
     expect(about.getByLabelText(/Full name/)).toBeInTheDocument()
     expect(about.getByLabelText(/Email address/)).toHaveAccessibleDescription(/6-digit code/)
-    expect(about.getByLabelText(/Phone number/)).toHaveAccessibleDescription(/Mobile number/)
+    expect(about.getByLabelText(/Phone number/)).toHaveAccessibleDescription(/reach you on, e\.g\. 12-345 6789/)
     expect(secure.getByLabelText(/^Password/)).toBeInTheDocument()
     expect(secure.getByLabelText(/Confirm password/)).toBeInTheDocument()
   })
@@ -273,6 +273,91 @@ describe('signup: tutor', () => {
     await userEvent.type(screen.getByLabelText(/Confirm password/), '34')
     expect(screen.getByText('Passwords match')).toBeInTheDocument()
     expect(screen.queryByText('Passwords do not match')).not.toBeInTheDocument()
+  })
+
+  test('two equal passwords that break the rules are not shown as a match', async () => {
+    await openTutorForm()
+    await userEvent.type(screen.getByLabelText(/^Password/), 'abc')
+    await userEvent.type(screen.getByLabelText(/Confirm password/), 'abc')
+    expect(screen.queryByText('Passwords match')).not.toBeInTheDocument()
+    expect(screen.getByText('Password must be at least 8 characters.')).toBeInTheDocument()
+  })
+
+  test('the country box is a real choice and the number is sent with that country code', async () => {
+    await openTutorForm()
+    await fillTutor()
+    const code = screen.getByRole('combobox', { name: 'Country code' })
+    expect(code).toHaveValue('MY')
+    await userEvent.selectOptions(code, 'SG')
+    await userEvent.clear(screen.getByLabelText(/Phone number/))
+    await userEvent.type(screen.getByLabelText(/Phone number/), '9123 4567')
+    expect(screen.getByLabelText(/Phone number/)).toHaveAccessibleDescription(/9123 4567/)
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
+    await create()
+    const [, body] = api.post.mock.calls.find(([u]) => u === '/auth/register')
+    expect(body.phone).toBe('+6591234567')
+  })
+
+  test('a number typed with its own country code moves the country box to match', async () => {
+    await openTutorForm()
+    await userEvent.type(screen.getByLabelText(/Phone number/), '+65 9123 4567')
+    expect(screen.getByRole('combobox', { name: 'Country code' })).toHaveValue('SG')
+    expect(screen.getByLabelText(/Phone number/)).toHaveValue('9123 4567')
+  })
+
+  test('a country code that is not in the list shows no country beside the number', async () => {
+    await openTutorForm()
+    await userEvent.type(screen.getByLabelText(/Phone number/), '+971 50 123 4567')
+    const code = screen.getByRole('combobox', { name: 'Country code' })
+    expect(code).toHaveDisplayValue('Other country')
+    expect(screen.getByLabelText(/Phone number/)).toHaveValue('+971 50 123 4567')
+    // choosing a listed country starts the number again under that code
+    await userEvent.selectOptions(code, 'MY')
+    expect(screen.getByLabelText(/Phone number/)).toHaveValue('')
+  })
+
+  test('nothing on the form promises Terms of Use, because only the Privacy Notice exists', async () => {
+    setup()
+    expect(screen.queryByText(/Terms of Use/)).not.toBeInTheDocument()
+    await choose("I'm a Tutor")
+    await userEvent.click(screen.getByRole('button', { name: /^Continue as Tutor/ }))
+    expect(screen.queryByText(/Terms of Use/)).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /I agree to the Privacy Notice/ })).toBeInTheDocument()
+  })
+
+  const reopen = () => {
+    cleanup()
+    return render(<MemoryRouter><Signup /></MemoryRouter>)
+  }
+
+  test('a refresh on the code step comes back to the code step with the same email', async () => {
+    await openTutorForm()
+    await fillTutor()
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
+    await create()
+    await screen.findByText('Check your email')
+    reopen()
+    expect(screen.getByText('Check your email')).toBeInTheDocument()
+    expect(screen.getByText('daniel@example.com')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Resend code in/ })).toBeDisabled()
+    expect(api.post.mock.calls.filter(([u]) => u === '/auth/register')).toHaveLength(1) // nothing is sent again
+  })
+
+  test('after Change email, or once the code is too old, a refresh starts from the beginning', async () => {
+    await openTutorForm()
+    await fillTutor()
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
+    await create()
+    await screen.findByText('Check your email')
+    await userEvent.click(screen.getByRole('button', { name: 'Change email' }))
+    reopen()
+    expect(screen.queryByText('Check your email')).not.toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'I am joining as' })).toBeInTheDocument()
+
+    const draft = JSON.parse(sessionStorage.getItem('wt-signup-draft'))
+    sessionStorage.setItem('wt-signup-draft', JSON.stringify({ ...draft, codeSentAt: Date.now() - 11 * 60 * 1000 }))
+    reopen()
+    expect(screen.queryByText('Check your email')).not.toBeInTheDocument()
   })
 })
 

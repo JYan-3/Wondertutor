@@ -45,6 +45,11 @@ describe('signup fields', () => {
     [{ phone: '12345' }, 'phone'],
     [{ phone: '+65 12' }, 'country code'],
     [{ phone: '+60 12' }, 'Malaysian'],
+    [{ phone: '01234567890' }, 'Malaysian'], // one digit too many for 012
+    [{ phone: '011-234 5678' }, 'Malaysian'], // one digit short for 011
+    [{ fullName: 'Miki_Lim' }, ". ' - / @ ( )"],
+    [{ password: '12345678' }, 'contain a letter'],
+    [{ email: 'user@domain..com' }, 'valid email'],
     [{ fullName: 'Miki123' }, 'Full name'],
     [{ fullName: 'M' }, 'Full name'],
     [{ password: 'short1' }, 'at least 8'],
@@ -68,6 +73,20 @@ describe('signup fields', () => {
   test('a number from another country is accepted when it starts with its country code', async () => {
     expect((await api().post('/auth/register', base(7, { phone: '+65 9123 4567' }))).status).toBe(201)
     expect((await prisma.user.findUnique({ where: { email: 'v7@test.local' } })).phone).toBe('+6591234567')
+  })
+
+  test('name aliases, 011 numbers and passwords in other scripts are accepted', async () => {
+    const res = await api().post('/auth/register', base(8, { fullName: 'Lim Ah Kow @ David Lim', phone: '011-2345 6789', password: 'пароль123' }))
+    expect(res.status).toBe(201)
+    expect((await prisma.user.findUnique({ where: { email: 'v8@test.local' } })).phone).toBe('+601123456789')
+  })
+
+  test('signing up again inside the 60-second wait saves the new details and keeps the first code', async () => {
+    expect((await api().post('/auth/register', base(9))).status).toBe(201)
+    const again = await api().post('/auth/register', base(9, { fullName: 'Miki Lim Mei' }))
+    expect(again.status).toBe(201) // not "Please wait 60 seconds"
+    expect((await prisma.user.findUnique({ where: { email: 'v9@test.local' } })).fullName).toBe('Miki Lim Mei')
+    expect(await prisma.emailOtp.count({ where: { email: 'v9@test.local' } })).toBe(1)
   })
 
   test('phone numbers normalise the same way everywhere', () => {

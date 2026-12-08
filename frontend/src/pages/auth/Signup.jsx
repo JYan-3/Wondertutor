@@ -15,6 +15,7 @@ import PasswordHint from '../../components/PasswordHint'
 import { GRADE_GROUPS, parseGrade } from '../../lib/education'
 import PreferencesFields from '../../components/PreferencesFields'
 import { emptyPreferences, isEmptyPreferences, toApiPreferences } from '../../lib/preferences'
+import { COUNTRIES, joinPhone, splitPhone } from '../../lib/phone'
 import { OTP_MINUTES, OTP_TRIES, RESEND_SECONDS, checkEmail, checkName, checkPassword, checkPhone, checkText, normalizePhone } from '../../lib/validation'
 
 // Signup: Choose role -> Create account -> Verify email. A tutor has a 4th step, "Complete profile",
@@ -37,7 +38,7 @@ const SECTIONS = {
   TUTOR: [{ id: 'account', label: 'Create your account', icon: 'user' }],
 }
 
-const CONSENT_MESSAGE = 'Please agree to the Terms of Use and Privacy Notice to continue'
+const CONSENT_MESSAGE = 'Please agree to the Privacy Notice to continue'
 
 // Progress is kept for this browser session (never the passwords), so a refresh or a trip back to the role step does not lose it
 const DRAFT_KEY = 'wt-signup-draft'
@@ -59,8 +60,16 @@ export default function Signup() {
   // role choice, validation and email verification. Never accept ADMIN here.
   const requestedRole = new URLSearchParams(search).get('role')
   const suggestedRole = ['PARENT', 'TUTOR'].includes(requestedRole) ? requestedRole : null
-  const initialRole = (verifyEmail ? null : suggestedRole) || draft?.role || 'PARENT'
-  const [step, setStep] = useState(verifyEmail ? 2 : 0)
+  // A refresh on the code screen comes back to it while the code can still work: seconds since it was sent, else null
+  const [resumed] = useState(() => {
+    if (verifyEmail || !draft?.codeSentAt) return null
+    const age = Math.floor((Date.now() - draft.codeSentAt) / 1000)
+    return age >= 0 && age < OTP_MINUTES * 60 ? age : null
+  })
+  const onCodeStep = Boolean(verifyEmail) || resumed !== null
+  const initialRole = (verifyEmail || resumed !== null ? null : suggestedRole) || draft?.role || 'PARENT'
+  const [step, setStep] = useState(onCodeStep ? 2 : 0)
+  const [codeSentAt, setCodeSentAt] = useState(resumed !== null ? draft.codeSentAt : 0)
   const [role, setRole] = useState(initialRole)
   const [section, setSection] = useState(SECTIONS[initialRole][0].id)
   const [form, setForm] = useState({ ...emptyForm, ...(draft?.form || {}), ...(verifyEmail && { email: verifyEmail }) })
@@ -72,8 +81,8 @@ export default function Signup() {
   const [terms, setTerms] = useState(false)
   const [otp, setOtp] = useState('')
   // Seconds until another code can be requested, and until the current code expires
-  const [cooldown, setCooldown] = useState(verifyEmail ? RESEND_SECONDS : 0)
-  const [expiresIn, setExpiresIn] = useState(verifyEmail ? OTP_MINUTES * 60 : 0)
+  const [cooldown, setCooldown] = useState(onCodeStep ? Math.max(0, RESEND_SECONDS - (resumed || 0)) : 0)
+  const [expiresIn, setExpiresIn] = useState(onCodeStep ? OTP_MINUTES * 60 - (resumed || 0) : 0)
   const [resent, setResent] = useState(false)
   useEffect(() => {
     if (!cooldown && !expiresIn) return
@@ -84,6 +93,7 @@ export default function Signup() {
     return () => clearTimeout(t)
   }, [cooldown, expiresIn])
   const codeSent = () => {
+    setCodeSentAt(Date.now())
     setCooldown(RESEND_SECONDS)
     setExpiresIn(OTP_MINUTES * 60)
   }
@@ -106,9 +116,10 @@ export default function Signup() {
   useEffect(() => {
     try {
       const { password, confirmPassword, ...safe } = form
-      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ role, form: safe, kids, prefs }))
+      // The time of the code is kept only while the code screen is open, so "Change email" does not come back to it
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ role, form: safe, kids, prefs, codeSentAt: step === 2 ? codeSentAt : 0 }))
     } catch { /* storage blocked: progress just isn't remembered */ }
-  }, [role, form, kids, prefs])
+  }, [role, form, kids, prefs, step, codeSentAt])
 
   function validate(id) {
     if (id === 'basic') {
@@ -272,7 +283,7 @@ export default function Signup() {
             </button>
             <GoogleButton role={role} acceptedPrivacy onError={setError} text="signup_with" label={`Sign up with Google as ${role === 'PARENT' ? 'Parent' : 'Tutor'}`} />
           </div>
-          <p className="mt-2 text-xs text-slate-600">By continuing you agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Terms of Use and Privacy Notice</Link>.</p>
+          <p className="mt-2 text-xs text-slate-600">By continuing you agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Privacy Notice</Link>.</p>
           {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
           <p className="mt-3 text-sm text-slate-700">
             Already have an account? <Link to="/login" state={returnState} className="inline-flex min-h-11 items-center font-semibold text-brand-600 hover:underline">Log in</Link>
@@ -448,13 +459,13 @@ function AccountCard({ role, sidebar, onSubmit, children }) {
   )
 }
 
-// The consent tick box (PDPA). The wording keeps "Terms of Use" and adds the Privacy Notice, which opens in a new tab
+// The consent tick box (PDPA). It names only the Privacy Notice, the one document there is; it opens in a new tab
 // so nothing already typed is lost.
 function ConsentBox({ checked, onChange }) {
   return (
     <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 text-sm text-navy">
       <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-500" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>I agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Terms of Use and Privacy Notice</Link> (PDPA)</span>
+      <span>I agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Privacy Notice</Link> (PDPA)</span>
     </label>
   )
 }
@@ -462,7 +473,26 @@ function ConsentBox({ checked, onChange }) {
 function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, busy, onSubmit }) {
   const [showPasswords, setShowPasswords] = useState(false)
   const mismatch = form.confirmPassword && form.password !== form.confirmPassword
+  // Two equal passwords are only good news when the password itself passes the rules
+  const confirmNote = mismatch ? 'Passwords do not match' : checkPassword(form.password)
   const passwordType = showPasswords ? 'text' : 'password'
+
+  // The box shows what was typed; form.phone holds the full number (+60123456789) that is checked and sent
+  const [country, setCountry] = useState(() => splitPhone(form.phone).country)
+  const [national, setNational] = useState(() => splitPhone(form.phone).national)
+  const setPhone = (nextCountry, text) => {
+    setCountry(nextCountry)
+    setNational(text)
+    set('phone')({ target: { value: joinPhone(nextCountry, text) } })
+  }
+  // A country code that is not in the list stays in the number box as typed ("+971 50..."); the box then shows no country
+  const ownCode = national.trim().startsWith('+')
+  // A typed or pasted "+65..." moves the country box to match, so the box never disagrees with the number
+  const typePhone = (text) => {
+    const typed = splitPhone(text)
+    if (text.trim().startsWith('+') && typed.national !== text.trim()) return setPhone(typed.country, typed.national)
+    setPhone(country, text.trimStart())
+  }
   return (
     <AccountCard role="TUTOR" onSubmit={onSubmit} sidebar={
       <div>
@@ -484,12 +514,21 @@ function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, busy, onS
             <TutorField id="tutor-email" label="Email address" hint="We will send a 6-digit code here. This is also your login.">
               <input id="tutor-email" type="email" inputMode="email" className="input h-12" value={form.email} onChange={set('email')} placeholder="you@example.com" autoComplete="email" aria-describedby="tutor-email-hint" />
             </TutorField>
-            <TutorField id="tutor-phone" label="Phone number" hint="Mobile number, e.g. 12 345 6789">
+            <TutorField id="tutor-phone" label="Phone number" hint={`A number we can reach you on, e.g. ${country.example}`}>
               <div className="flex gap-2">
-                <span className="flex h-12 w-16 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-navy sm:w-24">
-                  <span className="rounded bg-brand-50 px-1 text-[10px] font-bold text-brand-500">MY</span> +60
-                </span>
-                <input id="tutor-phone" className="input h-12 min-w-0" inputMode="tel" value={form.phone} onChange={set('phone')} placeholder="12 345 6789" autoComplete="tel-national" aria-describedby="tutor-phone-hint" />
+                {/* The short "MY +60" is what shows; the real select lies on top, invisible, and lists the country names */}
+                <div className="relative flex h-12 w-24 shrink-0 items-center justify-between rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-navy focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/30">
+                  {ownCode ? <span className="text-slate-600">Other</span> : <span><span className="mr-1 rounded bg-brand-50 px-1 text-[10px] font-bold text-brand-500">{country.iso}</span>+{country.dial}</span>}
+                  <Icon name="down" className="h-4 w-4 text-slate-500" />
+                  <select
+                    aria-label="Country code" value={ownCode ? '' : country.iso} onChange={(e) => setPhone(COUNTRIES.find((c) => c.iso === e.target.value), ownCode ? '' : national)}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  >
+                    {ownCode && <option value="">Other country</option>}
+                    {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.name} (+{c.dial})</option>)}
+                  </select>
+                </div>
+                <input id="tutor-phone" type="tel" className="input h-12 min-w-0" inputMode="tel" value={national} onChange={(e) => typePhone(e.target.value)} placeholder={country.example} autoComplete="tel-national" aria-describedby="tutor-phone-hint" />
               </div>
             </TutorField>
           </div>
@@ -505,7 +544,7 @@ function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, busy, onS
             <TutorField id="tutor-confirm" label="Confirm password">
               <input id="tutor-confirm" type={passwordType} className="input h-12" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter your password" autoComplete="new-password" />
               {form.confirmPassword && (
-                <p className={`mt-1 text-xs font-medium ${mismatch ? 'text-red-700' : 'text-ok'}`}>{mismatch ? 'Passwords do not match' : 'Passwords match'}</p>
+                <p className={`mt-1 text-xs font-medium ${confirmNote ? 'text-red-700' : 'text-ok'}`}>{confirmNote || 'Passwords match'}</p>
               )}
             </TutorField>
           </div>

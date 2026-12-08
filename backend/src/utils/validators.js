@@ -7,21 +7,22 @@ import { env } from '../config/env.js'
 export const email = z.string().trim().toLowerCase().max(254, 'Email is too long').email('Enter a valid email address')
 
 // Real names: letters in any script (Malay, Chinese, Tamil...), spaces and the punctuation used in Malaysian names
-// ("Rajesh a/l Kumar", "Nur Aisyah binti Ahmad", "O'Neil", "Tan Hui-Wen"). Digits and symbols are rejected.
+// ("Rajesh a/l Kumar", "Nur Aisyah binti Ahmad", "O'Neil", "Tan Hui-Wen", "Lim Ah Kow @ David Lim", "Siti (Aisyah)").
+// Digits and other symbols are rejected.
 const NAME_CHARS = /^[\p{L}\p{M}][\p{L}\p{M} .'\-/@()]*$/u
 export const personName = (label = 'Full name', max = 80) =>
   z.string().trim()
     .min(2, `${label} must be at least 2 characters`)
     .max(max, `${label} must be ${max} characters or fewer`)
-    .regex(NAME_CHARS, `${label} can only contain letters, spaces and . ' - /`)
+    .regex(NAME_CHARS, `${label} can only contain letters, spaces and . ' - / @ ( )`)
     .transform((v) => v.replace(/\s+/g, ' '))
 
 // Phone numbers are stored in international form (+60123456789).
 //  - Without a "+" the number is Malaysian and any common way of writing it is accepted ("012-345 6789", "03-1234 5678").
-//    Mobile numbers are 01X + 7 or 8 digits; landlines are 0[3-9] + 7 or 8 digits.
+//    Mobile numbers are 01X + 7 digits, except 011 and 015 which have 8; landlines are 0[3-9] + 7 or 8 digits.
 //  - With a "+" the country code is taken as given: "+60..." is checked as Malaysian above, any other country is checked
 //    only for a sensible length (international numbers are at most 15 digits), because every country writes them differently.
-export const MY_PHONE = /^\+60(1\d{8,9}|[3-9]\d{7,8})$/
+export const MY_PHONE = /^\+60(1[15]\d{8}|1[02-46-9]\d{7}|[3-9]\d{7,8})$/
 const WORLD_PHONE = /^\+[1-9]\d{7,14}$/
 export function normalizePhone(raw) {
   const text = String(raw).trim()
@@ -55,7 +56,7 @@ export const phone = phoneMY
 export const password = z.string()
   .min(8, 'Password must be at least 8 characters')
   .max(72, 'Password must be 72 characters or fewer')
-  .regex(/[A-Za-z]/, 'Password must contain a letter')
+  .regex(/\p{L}/u, 'Password must contain a letter') // a letter in any script, the same as names
   .regex(/\d/, 'Password must contain a number')
   .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password must be 72 UTF-8 bytes or fewer; use fewer non-English characters')
 

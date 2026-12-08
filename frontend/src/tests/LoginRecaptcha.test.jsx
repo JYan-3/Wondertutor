@@ -96,7 +96,7 @@ describe('Sign up with reCAPTCHA', () => {
     await userEvent.type(screen.getByLabelText(/Phone number/), '0123456789')
     await userEvent.type(screen.getByLabelText(/^Password/), 'Tutor1234')
     await userEvent.type(screen.getByLabelText(/Confirm password/), 'Tutor1234')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Terms of Use/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/ }))
     await userEvent.click(screen.getByRole('checkbox', { name: /I'm not a robot/ }))
 
     await create()

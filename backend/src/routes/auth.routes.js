@@ -11,8 +11,11 @@ router.post('/logout', auth.logout)
 const FIFTEEN_MIN = 15 * 60 * 1000
 export const limiters = {
   login: rateLimit({ name: 'login', windowMs: FIFTEEN_MIN, max: 5, keyBy: byIpAndEmail, failuresOnly: true }),
-  code: rateLimit({ name: 'code', windowMs: FIFTEEN_MIN, max: 5, keyBy: byIpAndEmail }),
-  email: rateLimit({ name: 'email', windowMs: FIFTEEN_MIN, max: 5 }),
+  // Three codes' worth of tries: each code already stops after 5 wrong tries, so a new code must still be usable
+  code: rateLimit({ name: 'code', windowMs: FIFTEEN_MIN, max: 15, keyBy: byIpAndEmail }),
+  // Per IP only, so it has to leave room for a shared network (a campus or an office signing up together).
+  // One address is still protected by the 60-second wait between codes.
+  email: rateLimit({ name: 'email', windowMs: FIFTEEN_MIN, max: 20 }),
   // Changing the login email: counted per logged-in account, because the caller is known
   emailChange: rateLimit({ name: 'email-change', windowMs: FIFTEEN_MIN, max: 5, keyBy: (req) => req.user.id }),
   emailChangeCode: rateLimit({ name: 'email-change-code', windowMs: FIFTEEN_MIN, max: 10, keyBy: (req) => req.user.id }),
