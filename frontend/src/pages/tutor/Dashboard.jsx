@@ -76,7 +76,7 @@ export default function TutorDashboard() {
 
   return (
     <div className="space-y-6">
-      <TutorPageHeader dashboard title={`${greeting()}, ${user.fullName}!`} subtitle="Your teaching day, at a glance." />
+      <TutorPageHeader title={`${greeting()}, ${user.fullName}!`} subtitle="Your teaching day, at a glance." />
       {hasSchedule ? <>
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-2">
       <SectionCard title="Next lesson" icon="calendar" className="tutor-next-lesson">
