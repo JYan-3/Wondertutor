@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { prisma } from '../../config/prisma.js'
 import { AppError } from '../../utils/AppError.js'
+import { assertRequestLessonDate } from '../../services/bookingCutoff.js'
 import { assertChildFree, assertSlotBookable } from '../../services/booking.service.js'
 import { bookingInclude, toBookingDto } from '../../services/booking.dto.js'
 import { notify, notifyWithEmail, sendNotificationEmail } from '../../services/notification.service.js'
@@ -15,6 +16,7 @@ import { publicReference, recordReference, referenceWhere } from '../../utils/pu
 import { assertCanAccept, newPayBy } from '../../services/paymentWindow.js'
 import { escalateBooking } from '../../services/tutorBooking.service.js'
 import { canEditLessonLocation, hasConfirmedLessonLocation, lessonLocationSchema } from '../../services/lessonLocation.service.js'
+import { queueCancellationRefund } from '../../services/cancellationChoice.service.js'
 
 export async function confirmAttendance(req, res) {
   const { answer, note, reviewedAt } = z.object({
@@ -145,10 +147,13 @@ export async function createBooking(req, res) {
 
     const created = []
     for (const slot of slots) {
+      assertRequestLessonDate(slot.date)
       const startAt = mytToDate(slot.date, slot.startTime)
       const endAt = new Date(startAt.getTime() + 3600000)
       await assertSlotBookable({ tutorId: tutor.id, startAt, endAt, teachingMode: data.teachingMode }, tx)
       await assertChildFree({ childId: child.id, startAt, endAt }, tx)
+      const duplicate = await tx.booking.findFirst({ where: { tutorId: tutor.id, childId: child.id, status: { in: ['PENDING', 'COUNTER_OFFERED', 'AWAITING_PAYMENT'] }, startAt: { lt: endAt }, endAt: { gt: startAt } } })
+      if (duplicate) throw new AppError(409, 'This child already has a lesson request for this tutor at that time.')
       created.push(await tx.booking.create({
         data: {
           parentId: req.parent.id,
@@ -337,6 +342,7 @@ export async function requestRefund(req, res) {
   await prisma.$transaction(async (tx) => {
     // Serialize refund requests with withdrawal approval and transfer checks.
     await tx.$queryRaw`SELECT id FROM TutorProfile WHERE id = ${b.tutorId} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM Booking WHERE id = ${b.id} FOR UPDATE`
     if (await lockPaymentAndCountOpenRefunds(tx, b.payment.id)) throw alreadyAsked()
     if (await tx.complaint.count({ where: { bookingId: b.id, attendanceRefundId: { not: null } } })) throw alreadyAsked()
     // An administrator may have completed a refund, or the lesson may have
@@ -345,9 +351,10 @@ export async function requestRefund(req, res) {
     const current = await tx.booking.findUnique({ where: { id: b.id }, select: { status: true, startAt: true } })
     if (payment?.status !== 'PAID' || current?.status !== b.status || current.startAt.getTime() !== b.startAt.getTime())
       throw new AppError(409, 'This payment or lesson has changed. Please refresh before requesting a refund.')
-    await tx.refund.create({
+    const refund = await tx.refund.create({
       data: { paymentId: b.payment.id, amount: b.payment.amount, type: 'ADMIN_REVIEW', reason: disputing ? `Attendance disputed: ${reason}` : reason },
     })
+    await tx.complaint.updateMany({ where: { bookingId: b.id, category: 'Missed check-in', status: { in: ['OPEN', 'IN_PROGRESS'] }, attendanceRefundId: null }, data: { attendanceRefundId: refund.id } })
     if (disputing) await changeStatus(tx, b, { status: 'DISPUTED' })
   })
   if (disputing) {
@@ -379,23 +386,24 @@ export async function cancelBooking(req, res) {
   const queuedRefund = await prisma.$transaction(async (tx) => {
     // Use the earnings lock before changing the lesson or its refund reservation.
     await tx.$queryRaw`SELECT id FROM TutorProfile WHERE id = ${b.tutorId} FOR UPDATE`
-    // Gateway settlement also locks the payment before changing the booking.
-    await tx.$queryRaw`SELECT id FROM Payment WHERE bookingId = ${b.id} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM Booking WHERE id = ${b.id} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM Payment WHERE bookingId = ${b.id} FOR UPDATE`
     const current = await tx.booking.findUnique({ where: { id: b.id }, include: { payment: true } })
-    if (!current || current.updatedAt.getTime() !== b.updatedAt.getTime() || (current.status === 'CONFIRMED' && current.startAt <= new Date()))
+    if (!current || current.status !== b.status || current.updatedAt.getTime() !== b.updatedAt.getTime() || (current.status === 'CONFIRMED' && current.startAt <= new Date()))
       throw new AppError(409, 'This booking has changed. Please refresh before cancelling it.')
     await changeStatus(tx, b, { status: 'CANCELLED', cancelReason: reason || 'Cancelled by parent', cancelledById: req.user.id })
     // A paid lesson goes to Admin for a refund decision, unless a refund request for it is already open
     let refund = null
     if (current.status === 'CONFIRMED' && current.payment?.status === 'PAID' && !(await lockPaymentAndCountOpenRefunds(tx, current.payment.id))) {
+      const late = current.startAt.getTime() - Date.now() < 24 * 3_600_000
+      const amount = late ? current.payment.amount.mul('0.9').toDecimalPlaces(2) : current.payment.amount
       refund = await tx.refund.create({
-        data: { paymentId: current.payment.id, amount: current.payment.amount, type: 'ADMIN_REVIEW', reason: reason || 'Parent cancelled the booking' },
+        data: { paymentId: current.payment.id, amount, policy: late ? 'PARENT_LATE' : 'PARENT_EARLY', type: 'ADMIN_REVIEW', reason: reason || 'Parent cancelled the booking' },
       })
     }
     // A checkout that was started but not finished can never be completed for a cancelled lesson
     if (current.payment?.status === 'PENDING') await tx.payment.update({ where: { id: current.payment.id }, data: { status: 'FAILED' } })
-    await tx.rescheduleRequest.updateMany({ where: { bookingId: b.id, status: 'PENDING' }, data: { status: 'REJECTED' } })
+    await tx.rescheduleRequest.updateMany({ where: { bookingId: b.id, status: { in: ['PENDING', 'ESCALATED'] } }, data: { status: 'REJECTED' } })
     return refund
   })
   const updated = await reload(b.id)
@@ -423,6 +431,12 @@ export async function cancelBooking(req, res) {
 }
 
 // ───────────── Reschedule (mutual agreement, otherwise Admin decides) ─────────────
+export async function cancellationRefund(req, res) {
+  const booking = await ownBooking(req)
+  await queueCancellationRefund(booking.id, { parentId: req.parent.id })
+  res.json({ booking: toBookingDto(await reload(booking.id)) })
+}
+
 // bookingInclude carries both user ids (parent.userId, tutor.userId), which the service needs to notify the right person
 const withParties = ownBooking
 

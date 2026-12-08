@@ -5,7 +5,7 @@ import api, { errorMessage } from '../../api/client'
 import Icon from '../../components/ui/Icon'
 import { EmptyState, ErrorBox, LoadError, Modal, PageTitle, Spinner } from '../../components/ui/Common'
 import { ComplaintPill } from '../parent/Complaints'
-import { fmtDate, fmtShortDate } from '../../lib/format'
+import { fmtDate, fmtShortDate, fmtTime } from '../../lib/format'
 import ComplaintsReport from '../../components/ComplaintsReport'
 import WarnUser from '../../components/WarnUser'
 import { fmtTimeRange, money } from '../../lib/format'
@@ -83,12 +83,12 @@ export default function AdminComplaints() {
         <Pagination {...data.pagination} onChange={value => setFilter('page', value)} label="Complaint pages" />
       </div>}
 
-      <ReviewModal complaint={sel} onClose={() => setSel(null)} onReviewChanged={load} onDone={() => { setSel(null); load(); setReportVersion((v) => v + 1) }} />
+      <ReviewModal complaint={sel} onSelect={setSel} onClose={() => setSel(null)} onReviewChanged={load} onDone={() => { setSel(null); load(); setReportVersion((v) => v + 1) }} />
     </div>
   )
 }
 
-function ReviewModal({ complaint: c, onClose, onDone, onReviewChanged }) {
+function ReviewModal({ complaint: c, onSelect, onClose, onDone, onReviewChanged }) {
   const [response, setResponse] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -120,8 +120,9 @@ function ReviewModal({ complaint: c, onClose, onDone, onReviewChanged }) {
     if (status !== 'IN_PROGRESS' && response.trim().length < 3) return setError('Write a response to the parent before resolving or dismissing.')
     setBusy(true)
     try {
-      await api.patch(`/admin/complaints/${recordRef(c)}`, { status, ...(outcome && { outcome }), adminResponse: response || undefined, ...(attendance && evidence && { reviewedAt: evidence.reviewedAt }) })
-      onDone()
+      const result = await api.patch(`/admin/complaints/${recordRef(c)}`, { status, ...(outcome && { outcome }), adminResponse: response || undefined, ...(attendance && evidence && { reviewedAt: evidence.reviewedAt }) })
+      if (attendance && inv?.sourceComplaint && status !== 'IN_PROGRESS') { onReviewChanged(); onSelect(result.data.complaint) }
+      else onDone()
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -129,10 +130,35 @@ function ReviewModal({ complaint: c, onClose, onDone, onReviewChanged }) {
     }
   }
 
+  async function openAttendanceReview() {
+    setBusy(true); setError('')
+    try { await api.post(`/admin/complaints/${recordRef(c)}/attendance-review`); onDone() }
+    catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+
+  async function openLinkedComplaint(link) {
+    setBusy(true); setError('')
+    try { const { data } = await api.get(`/admin/complaints/${recordRef(link)}`); onSelect(data.complaint) }
+    catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+
   return (
     <Modal open onClose={onClose} title={c.category} width="max-w-2xl">
       <div className="space-y-3">
         <ComplaintPill status={c.status} />
+        {inv?.sourceComplaint && <section className="rounded-xl border border-brand-100 p-3 text-sm">
+          <h3 className="font-bold text-navy">Original parent complaint</h3>
+          <p>Its status is {inv.sourceComplaint.status.toLowerCase().replaceAll('_', ' ')}. The attendance review does not close it automatically. Review the parent’s other concerns before responding and closing it.</p>
+          <button disabled={busy} className="min-h-11 font-semibold text-brand-600 underline" onClick={() => openLinkedComplaint(inv.sourceComplaint)}>Open original complaint</button>
+        </section>}
+        {inv?.linkedAttendanceReview && <section className="rounded-xl border border-brand-100 p-3 text-sm">
+          <h3 className="font-bold text-navy">Linked attendance review</h3>
+          <p>Status: {inv.linkedAttendanceReview.status.toLowerCase().replaceAll('_', ' ')}{inv.linkedAttendanceReview.final ? ' · final decision' : ' · not yet final'}.</p>
+          <p>Review this complaint separately, including any other concerns. {!closed && 'It remains open until an admin closes it.'}</p>
+          <button disabled={busy} className="min-h-11 font-semibold text-brand-600 underline" onClick={() => openLinkedComplaint(inv.linkedAttendanceReview)}>View attendance review</button>
+        </section>}
         <div className="rounded-xl bg-brand-25 p-3 text-sm">
           <div className="mb-1 text-xs text-slate-500">From {c.filedBy.name} · {fmtShortDate(c.createdAt)}{c.against && ` · Against ${c.against.name}`}</div>
           <p className="text-slate-700">{c.description}</p>
@@ -141,17 +167,21 @@ function ReviewModal({ complaint: c, onClose, onDone, onReviewChanged }) {
           <h3 className="font-bold">Attendance evidence</h3>
           {evidence.attendanceRefundState && <p>{refundHoldLabels[evidence.attendanceRefundState]}</p>}
           {evidence.outcome && <p>{attendanceLabels[evidence.outcome]}</p>}
-          {evidence.tutorReplyPending && <p>Waiting for the tutor to reply.</p>}
+          {evidence.appealUntil && <p>Reconsideration available until {fmtDate(evidence.appealUntil)}.</p>}
+          {evidence.penaltyAmount && <p>Attendance penalty: {money(evidence.penaltyAmount)}. {evidence.penaltyEffectiveAt ? `Effective ${fmtDate(evidence.penaltyEffectiveAt)} if the decision remains final.` : 'Paused during reconsideration.'}</p>}
+          {evidence.tutorReplyPending && <p>{evidence.waiting?.tutor === false ? 'Tutor response period ended. Admin can decide using the available evidence.' : `Waiting for the tutor to reply${evidence.tutorResponseDueAt ? ` until ${fmtDate(evidence.tutorResponseDueAt)}, ${fmtTime(evidence.tutorResponseDueAt)} (Malaysia time)` : ''}.`}</p>}
           {!!evidence.history?.length && <ol className="space-y-2">{evidence.history.map(entry => <li key={entry.id} className="break-words">
             <strong>{attendanceLabels[entry.action]}</strong> · {fmtShortDate(entry.createdAt)} · {entry.message}
             {entry.evidenceUrl && <a href={entry.evidenceUrl} target="_blank" rel="noreferrer" className="ml-2 underline">View supporting evidence</a>}
           </li>)}</ol>}
           {evidence.proof ? <a className="btn-outline" href={evidence.proof} target="_blank" rel="noreferrer">View tutor proof</a> : <p>No proof attached.</p>}
           <p>Parent response: {{ YES: 'The lesson took place', NO: 'The lesson did not take place', UNSURE: 'Unsure' }[evidence.parentAnswer] || 'Awaiting response'}</p>
+          {!evidence.parentAnswer && <p>{evidence.waiting?.parent === false ? 'Parent response period ended. Admin can decide using the available evidence.' : evidence.parentResponseDueAt ? `Parent response due ${fmtDate(evidence.parentResponseDueAt)}, ${fmtTime(evidence.parentResponseDueAt)} (Malaysia time).` : ''}</p>}
           {evidence.parentNote && <p className="break-words">{evidence.parentNote}</p>}
           {!closed && <button className="btn-outline" onClick={loadInvestigation}>Refresh evidence</button>}
         </section>}
         <Investigation inv={inv} />
+        {inv?.quiz && <QuizModeration quiz={inv.quiz} onRefresh={loadInvestigation} />}
         {review && <ReviewModeration review={review} onRefresh={loadInvestigation} onChanged={(updated) => { setReview((previous) => ({ ...previous, ...updated })); onReviewChanged() }} />}
         {c.against && !closed && <WarnUser userId={c.against.id} name={c.against.name} complaintId={c.id} onDone={loadInvestigation} />}
         <ErrorBox>{error}</ErrorBox>
@@ -161,17 +191,28 @@ function ReviewModal({ complaint: c, onClose, onDone, onReviewChanged }) {
         {!closed && (
           <div className="flex flex-wrap justify-end gap-2">
             {c.status === 'OPEN' && <button disabled={busy} onClick={() => act('IN_PROGRESS')} className="btn-outline">Mark In Progress</button>}
+            {c.category === 'No-show or lateness' && c.booking && inv && !inv.linkedAttendanceReview && <button disabled={busy} onClick={openAttendanceReview} className="btn-outline">Open attendance review</button>}
             {attendance && <>
               <button disabled={busy || !evidence} onClick={() => act('IN_PROGRESS', 'MORE_INFO')} className="btn-outline">Ask for more information</button>
-              <button disabled={busy || !evidence?.parentAnswer || evidence.tutorReplyPending} onClick={() => act('DISMISSED', 'NOT_HELD')} className="btn-danger">Mark lesson as not held</button>
+              <button disabled={busy || !evidence || (evidence.waiting ? evidence.waiting.parent || evidence.waiting.tutor : !evidence.parentAnswer || evidence.tutorReplyPending)} onClick={() => act('DISMISSED', 'NOT_HELD')} className="btn-danger">Mark lesson as not held</button>
             </>}
-            <button disabled={busy || (attendance && (!evidence?.parentAnswer || evidence.tutorReplyPending))} onClick={() => act('DISMISSED', attendance ? 'UNVERIFIED' : undefined)} className="btn-danger">{attendance ? 'Mark attendance as unverified' : 'Dismiss'}</button>
-            <button disabled={busy || (attendance && (!evidence?.parentAnswer || evidence.tutorReplyPending))} onClick={() => act('RESOLVED')} className="btn-primary">{attendance ? 'Approve attendance' : 'Resolve'}</button>
+            <button disabled={busy || (attendance && (!evidence || (evidence.waiting ? evidence.waiting.parent || evidence.waiting.tutor : !evidence.parentAnswer || evidence.tutorReplyPending)))} onClick={() => act('DISMISSED', attendance ? 'UNVERIFIED' : undefined)} className="btn-danger">{attendance ? 'Mark attendance as unverified' : 'Dismiss'}</button>
+            <button disabled={busy || (attendance && (!evidence || (evidence.waiting ? evidence.waiting.parent || evidence.waiting.tutor : !evidence.parentAnswer || evidence.tutorReplyPending)))} onClick={() => act('RESOLVED')} className="btn-primary">{attendance ? 'Approve attendance' : 'Resolve'}</button>
           </div>
         )}
       </div>
     </Modal>
   )
+}
+
+function QuizModeration({ quiz, onRefresh }) {
+  const [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  async function moderate() {
+    setBusy(true); setError('')
+    try { await api.patch(`/admin/quizzes/${quiz.id}/moderation`, { isHidden: !quiz.isHidden, expectedHidden: quiz.isHidden, reason: reason.trim() }); setReason(''); await onRefresh() }
+    catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+  }
+  return <section aria-label="Quiz moderation" className="space-y-3 rounded-xl border border-brand-100 p-3 text-sm"><h3 className="font-bold text-navy">Reported quiz · {quiz.title}</h3><p>{quiz.isHidden ? 'Hidden from parents.' : 'Visible to parents.'} Review the content before deciding.</p>{quiz.moderationReason && <p>Previous decision: {quiz.moderationReason}</p>}<ol className="list-inside list-decimal space-y-2">{quiz.questions.map((q, i) => <li key={i} className="break-words">{q.text}{q.options?.length > 0 && <span className="block pl-4 text-slate-600">{q.options.join(' · ')}</span>}{q.imageUrl && <a className="ml-2 underline" href={q.imageUrl} target="_blank" rel="noreferrer">View question image</a>}</li>)}</ol><label className="block font-semibold">Reason for decision<textarea className="input mt-1 text-base" rows={2} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><ErrorBox>{error}</ErrorBox><button type="button" className={quiz.isHidden ? 'btn-outline min-h-11' : 'btn-danger min-h-11'} disabled={busy || reason.trim().length < 3} onClick={moderate}>{quiz.isHidden ? 'Restore quiz' : 'Hide quiz'}</button></section>
 }
 
 function ReviewModeration({ review, onChanged, onRefresh }) {
