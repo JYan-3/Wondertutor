@@ -459,8 +459,10 @@ function ConsentBox({ checked, onChange }) {
   )
 }
 
-function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, setError, busy, onSubmit }) {
+function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, busy, onSubmit }) {
+  const [showPasswords, setShowPasswords] = useState(false)
   const mismatch = form.confirmPassword && form.password !== form.confirmPassword
+  const passwordType = showPasswords ? 'text' : 'password'
   return (
     <AccountCard role="TUTOR" onSubmit={onSubmit} sidebar={
       <div>
@@ -471,44 +473,83 @@ function TutorAccount({ form, set, terms, setTerms, setCaptcha, error, setError,
         <p className="mt-3 px-4 text-sm text-slate-600">Add your subjects, hourly rate and qualifications during profile setup.</p>
       </div>
     }>
-      <div className="mt-5 rounded-xl border border-brand-100 bg-brand-25 p-4 sm:p-5">
-        <div className="mx-auto max-w-sm">
-          <GoogleButton role="TUTOR" acceptedPrivacy onError={setError} text="signup_with" label="Sign up with Google" />
-          <p className="mt-1 text-center text-xs text-slate-600">By continuing with Google you agree to the <Link to="/privacy" target="_blank" className="font-semibold text-brand-600 underline">Terms of Use and Privacy Notice</Link>.</p>
+      {/* Columns follow the panel width, not the screen: beside the sidebar the panel is narrow on tablets */}
+      <div className="@container mt-5 space-y-6 rounded-xl border border-brand-100 bg-brand-25 p-4 sm:p-6">
+        <section aria-labelledby="tutor-about-title">
+          <h2 id="tutor-about-title" className="mb-4 font-display text-lg font-bold text-navy">About you</h2>
+          <div className="grid gap-4 @lg:grid-cols-2">
+            <TutorField id="tutor-name" label="Full name" className="@lg:col-span-2">
+              <input id="tutor-name" className="input h-12" value={form.fullName} onChange={set('fullName')} placeholder="e.g. Daniel Tan" autoComplete="name" />
+            </TutorField>
+            <TutorField id="tutor-email" label="Email address" hint="We will send a 6-digit code here. This is also your login.">
+              <input id="tutor-email" type="email" inputMode="email" className="input h-12" value={form.email} onChange={set('email')} placeholder="you@example.com" autoComplete="email" aria-describedby="tutor-email-hint" />
+            </TutorField>
+            <TutorField id="tutor-phone" label="Phone number" hint="Mobile number, e.g. 12 345 6789">
+              <div className="flex gap-2">
+                <span className="flex h-12 w-16 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-navy sm:w-24">
+                  <span className="rounded bg-brand-50 px-1 text-[10px] font-bold text-brand-500">MY</span> +60
+                </span>
+                <input id="tutor-phone" className="input h-12 min-w-0" inputMode="tel" value={form.phone} onChange={set('phone')} placeholder="12 345 6789" autoComplete="tel-national" aria-describedby="tutor-phone-hint" />
+              </div>
+            </TutorField>
+          </div>
+        </section>
+
+        <section aria-labelledby="tutor-secure-title">
+          <h2 id="tutor-secure-title" className="mb-4 font-display text-lg font-bold text-navy">Secure your account</h2>
+          <div className="grid gap-4 @lg:grid-cols-2">
+            <TutorField id="tutor-password" label="Password">
+              <input id="tutor-password" type={passwordType} className="input h-12" value={form.password} onChange={set('password')} placeholder="At least 8 characters" autoComplete="new-password" />
+              <PasswordHint value={form.password} />
+            </TutorField>
+            <TutorField id="tutor-confirm" label="Confirm password">
+              <input id="tutor-confirm" type={passwordType} className="input h-12" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter your password" autoComplete="new-password" />
+              {form.confirmPassword && (
+                <p className={`mt-1 text-xs font-medium ${mismatch ? 'text-red-700' : 'text-ok'}`}>{mismatch ? 'Passwords do not match' : 'Passwords match'}</p>
+              )}
+            </TutorField>
+          </div>
+          {/* After both fields, so Tab goes password, confirm, then this */}
+          <button
+            type="button"
+            aria-pressed={showPasswords}
+            aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+            onClick={() => setShowPasswords((shown) => !shown)}
+            className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-brand-600 hover:bg-white"
+          >
+            <Icon name="eye" className="h-4 w-4" /> {showPasswords ? 'Hide' : 'Show'}
+          </button>
+        </section>
+
+        <div>
+          <Recaptcha onToken={setCaptcha} compact />
+          <ConsentBox checked={terms} onChange={setTerms} />
         </div>
-        <div className="my-4 flex items-center gap-3 text-xs text-slate-600"><span className="h-px flex-1 bg-brand-100" /> or use your email <span className="h-px flex-1 bg-brand-100" /></div>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="lg:col-span-2">
-            <Input label="Full name" required value={form.fullName} onChange={set('fullName')} placeholder="e.g. Daniel Tan" autoComplete="name" />
-          </div>
-          <Input label="Email address" required type="email" value={form.email} onChange={set('email')} placeholder="you@example.com" autoComplete="email" />
-          <Phone label="Phone number" required value={form.phone} onChange={set('phone')} />
-          <div>
-            <Input label="Password" required type="password" value={form.password} onChange={set('password')} placeholder="At least 8 characters" autoComplete="new-password" />
-            <PasswordHint value={form.password} />
-          </div>
-          <div>
-            <Input label="Confirm password" required type="password" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter your password" autoComplete="new-password" />
-            {form.confirmPassword && (
-              <p className={`mt-1 text-xs font-medium ${mismatch ? 'text-red-700' : 'text-ok'}`}>{mismatch ? 'Passwords do not match' : 'Passwords match'}</p>
-            )}
-          </div>
-        </div>
-        <div className="mt-4"><Recaptcha onToken={setCaptcha} compact /></div>
-        <ConsentBox checked={terms} onChange={setTerms} />
       </div>
-      <div className="mt-3 min-h-6 text-sm" aria-live="polite">
+      {/* Space is kept for two lines, so an error never moves the button */}
+      <div className="mt-3 min-h-12 text-sm" aria-live="polite">
         {error && (
           <p role="alert" className="flex items-start gap-1.5 font-medium text-red-700">
-            <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+            <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" /> <span className="line-clamp-2">{error}</span>
           </p>
         )}
       </div>
-      <button disabled={busy} className="btn-primary mt-2 h-12 w-full text-sm sm:text-base">
+      <button disabled={busy} className="btn-primary h-12 w-full text-sm sm:text-base">
         {busy ? 'Creating account…' : 'Create account and send code'}
         {!busy && <Icon name="arrow-right" className="h-4 w-4" />}
       </button>
     </AccountCard>
+  )
+}
+
+// One labelled field of the tutor form. The hint sits outside the label so it is not read as part of the field name.
+function TutorField({ id, label, hint, className = '', children }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-navy">{label} <span className="text-red-500">*</span></label>
+      {children}
+      {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">{hint}</p>}
+    </div>
   )
 }
 

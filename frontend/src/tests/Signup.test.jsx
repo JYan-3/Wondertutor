@@ -223,6 +223,57 @@ describe('signup: tutor', () => {
     expect(screen.getByLabelText('Digit 6 of 6')).toHaveValue('1')
     expect(screen.getByRole('button', { name: 'Verify and continue' })).toBeEnabled()
   })
+
+  test('Google sign-up stays on the Choose role step and is not repeated on the tutor form', async () => {
+    setup()
+    await choose("I'm a Tutor")
+    expect(screen.getByText(/Sign up with Google/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Continue as Tutor/ }))
+    expect(screen.queryByText(/Sign up with Google/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/or use your email/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/By continuing with Google/)).not.toBeInTheDocument()
+  })
+
+  test('the tutor form is split into About you and Secure your account', async () => {
+    await openTutorForm()
+    const about = within(screen.getByRole('region', { name: 'About you' }))
+    const secure = within(screen.getByRole('region', { name: 'Secure your account' }))
+    expect(about.getByLabelText(/Full name/)).toBeInTheDocument()
+    expect(about.getByLabelText(/Email address/)).toHaveAccessibleDescription(/6-digit code/)
+    expect(about.getByLabelText(/Phone number/)).toHaveAccessibleDescription(/Mobile number/)
+    expect(secure.getByLabelText(/^Password/)).toBeInTheDocument()
+    expect(secure.getByLabelText(/Confirm password/)).toBeInTheDocument()
+  })
+
+  test('one Show/Hide button reveals and hides both passwords', async () => {
+    await openTutorForm()
+    const password = screen.getByLabelText(/^Password/), confirm = screen.getByLabelText(/Confirm password/)
+    expect(password).toHaveAttribute('type', 'password')
+    expect(confirm).toHaveAttribute('type', 'password')
+    const show = screen.getByRole('button', { name: 'Show passwords' })
+    expect(show).toHaveAttribute('type', 'button')
+    expect(show).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(show)
+    expect(password).toHaveAttribute('type', 'text')
+    expect(confirm).toHaveAttribute('type', 'text')
+    const hide = screen.getByRole('button', { name: 'Hide passwords' })
+    expect(hide).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(hide)
+    expect(password).toHaveAttribute('type', 'password')
+    expect(confirm).toHaveAttribute('type', 'password')
+    expect(password).toHaveAttribute('autocomplete', 'new-password')
+  })
+
+  test('the confirm field says whether the two passwords match', async () => {
+    await openTutorForm()
+    await userEvent.type(screen.getByLabelText(/^Password/), 'Tutor1234')
+    expect(screen.queryByText(/^Passwords (do not )?match$/)).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/Confirm password/), 'Tutor12')
+    expect(screen.getByText('Passwords do not match')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/Confirm password/), '34')
+    expect(screen.getByText('Passwords match')).toBeInTheDocument()
+    expect(screen.queryByText('Passwords do not match')).not.toBeInTheDocument()
+  })
 })
 
 describe('signup: arriving from Log In with an unverified account', () => {
