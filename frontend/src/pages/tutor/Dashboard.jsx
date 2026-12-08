@@ -99,7 +99,7 @@ export default function TutorDashboard() {
       </SectionCard>}
       <dl className="grid gap-3 sm:grid-cols-3" aria-label="Teaching overview">
         {stats.map(([label, value, icon, hint]) => (
-          <div key={label} className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
+          <div key={label} className="tutor-overview-stat min-w-0 border border-brand-100 bg-white p-4 sm:p-5">
             <dt className="flex items-center gap-2 text-sm font-semibold text-slate-600"><Icon name={icon} className="h-5 w-5 text-brand-500" />{label}</dt>
             <dd className="mt-3 text-2xl font-bold text-navy">{value}</dd>
             <dd className="mt-1 text-xs text-slate-500">{hint}</dd>

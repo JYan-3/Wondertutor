@@ -108,7 +108,7 @@ body {
   .brand-title::after, .brand-footer h2::before { display: none; }
 }
 
-/* Tutor content surfaces share the reference's paper, blue and warm-yellow palette. */
+/* Warm teaching surfaces use the shared navy text and blue actions. */
 .tutor-portal { background: linear-gradient(180deg, #eef5ff 0, #f8fbff 30rem, #ffffff 100%); }
 .tutor-portal > main { position: relative; isolation: isolate; }
 
@@ -116,7 +116,7 @@ body {
 #quiz-question-dialog > div:first-child { flex: none; margin: 0; padding: 1rem 1.25rem; border-bottom: 1px solid #dbeafe; }
 .quiz-question-editor { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .quiz-question-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.tutor-heading { background: linear-gradient(115deg, #eef5ff 0%, #ffffff 66%, #fff8e6 100%); border: 1px solid var(--color-brand-100); border-radius: 1.5rem; min-height: 10rem; }
+.tutor-heading { background: linear-gradient(110deg, #fff7dc 0%, #fffdf5 55%, #eef5ff 100%); border: 1px solid #f0e2b6; border-radius: 1.5rem; min-height: 10rem; }
 .tutor-heading-art { width: 55%; mask-image: linear-gradient(to right, transparent, black 50%); }
 .tutor-heading-copy { width: 72%; padding: clamp(1rem, 2vw, 1.5rem); }
 .tutor-heading-copy > .mb-6 { margin-bottom: 0; }
@@ -127,10 +127,14 @@ body {
 .tutor-heading-actions .btn-outline { background: white; }
 .tutor-portal main .card { border-radius: 1.5rem; box-shadow: 0 6px 28px rgb(26 109 255 / 7%); }
 .tutor-portal [role="dialog"] { border-radius: 1.5rem; }
-.tutor-portal main .tutor-next-lesson { background: white; }
+.tutor-portal .brand-section-title > svg { box-sizing: content-box; flex-shrink: 0; padding: .4rem; border-radius: .65rem; background: #fff7dc; box-shadow: none; }
+.tutor-portal main .tutor-next-lesson { border-color: #eedba1; background: linear-gradient(120deg, #fff9e8, #ffffff 80%); }
+.tutor-portal main .tutor-needs-attention { border-color: #eedba1; }
+.tutor-portal .tutor-needs-attention .brand-section-title > svg { background: #ffedaf; }
+.tutor-overview-stat { border-radius: 1.5rem; box-shadow: 0 3px 16px rgb(26 109 255 / 4%); }
+.tutor-overview-stat dt > svg { box-sizing: content-box; flex-shrink: 0; padding: .45rem; border-radius: .75rem; background: #fff7dc; }
 .tutor-portal .tutor-paper-blue { background: var(--color-brand-50); border-color: var(--color-brand-100); }
-.tutor-portal .tutor-paper-note { position: relative; border: 1px solid #e7dfbd; background: #fff9e5; }
-.tutor-portal .tutor-paper-note::before { content: ''; position: absolute; pointer-events: none; top: 0; right: 0; width: 1.8rem; height: 1.8rem; background: linear-gradient(45deg, #ffdc69 50%, transparent 50%); border-bottom-left-radius: .4rem; }
+.tutor-portal .tutor-paper-note { border: 1px solid #f0e2b6; background: #fffaf0; }
 .tutor-portal .tutor-filter-bar { background: transparent; border: 0; padding: .25rem 0; }
 .tutor-portal .tutor-balance { background: #e4f0ff; border-color: #bcd6ff; color: #122d56; }
 .tutor-portal .tutor-verification dl { grid-template-columns: 1fr; gap: 0; }
