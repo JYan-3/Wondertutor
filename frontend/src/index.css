@@ -109,32 +109,26 @@ body {
 }
 
 /* Tutor content surfaces share the reference's paper, blue and warm-yellow palette. */
-.tutor-portal { background: #eef6ff; --shadow-card: 0 2px 8px rgb(32 65 112 / 3%); }
+.tutor-portal { background: linear-gradient(180deg, #eef5ff 0, #f8fbff 30rem, #ffffff 100%); }
 .tutor-portal > main { position: relative; isolation: isolate; }
 
 #quiz-question-dialog { display: flex; flex-direction: column; height: min(44rem, calc(100dvh - 2rem)); max-height: calc(100dvh - 2rem); overflow: hidden; padding: 0; }
 #quiz-question-dialog > div:first-child { flex: none; margin: 0; padding: 1rem 1.25rem; border-bottom: 1px solid #dbeafe; }
 .quiz-question-editor { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .quiz-question-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.tutor-heading { background: linear-gradient(110deg, #edf7ff, #e6f2ff 60%, #fffaf0); border: 0; border-radius: .8rem; min-height: 12rem; }
+.tutor-heading { background: linear-gradient(115deg, #eef5ff 0%, #ffffff 66%, #fff8e6 100%); border: 1px solid var(--color-brand-100); border-radius: 1.5rem; min-height: 10rem; }
 .tutor-heading-art { width: 55%; mask-image: linear-gradient(to right, transparent, black 50%); }
-.tutor-heading-copy { width: 72%; padding: 2.25rem 2rem; }
+.tutor-heading-copy { width: 72%; padding: clamp(1rem, 2vw, 1.5rem); }
 .tutor-heading-copy > .mb-6 { margin-bottom: 0; }
-.tutor-heading h1 { color: #101c42; font-size: clamp(2rem, 3.4vw, 3rem); letter-spacing: -.03em; line-height: 1.18; }
-.tutor-heading .page-title-copy p { color: #263853; font-size: 1.05rem; max-width: 35rem; }
-.tutor-heading-dashboard { min-height: 14rem; }
-.tutor-heading-dashboard h1 { font-size: clamp(1.85rem, 3.5vw, 3.25rem); }
+.tutor-heading h1 { color: var(--color-navy); font-size: clamp(1.5rem, 2.2vw, 2rem); line-height: 1.22; }
+.tutor-heading .page-title-copy p { color: var(--color-slate-600); font-size: 1rem; max-width: 35rem; }
+.tutor-heading-dashboard { min-height: 11rem; }
 .tutor-heading-actions { max-width: 100%; }
 .tutor-heading-actions .btn-outline { background: white; }
-.tutor-portal main .btn-primary { background: linear-gradient(110deg, #0865ef, #0345d1); box-shadow: none; }
-.tutor-portal main .btn-primary:hover { background: #0345c6; }
-.tutor-portal main .btn-outline { border-color: #a2bde5; color: #064acb; background: white; }
-.tutor-portal main .card { border: 1px solid #b7cde9; border-radius: .85rem; box-shadow: 0 2px 6px rgb(32 65 112 / 3%); }
-.tutor-portal main .card h2 { color: #101c42; font-size: 1.5rem; line-height: 1.25; }
-.tutor-portal main .card h2 > svg:first-child { display: none; }
+.tutor-portal main .card { border-radius: 1.5rem; box-shadow: 0 6px 28px rgb(26 109 255 / 7%); }
+.tutor-portal [role="dialog"] { border-radius: 1.5rem; }
 .tutor-portal main .tutor-next-lesson { background: white; }
-.tutor-next-lesson > div:first-child h2 { display: inline-flex; border-radius: .5rem; background: #ffe28b; padding: .4rem .65rem; font-family: var(--font-sans); font-size: .8rem !important; text-transform: uppercase; letter-spacing: .04em; }
-.tutor-portal .tutor-paper-blue { background: #edf5ff; border-color: #b7cde9; }
+.tutor-portal .tutor-paper-blue { background: var(--color-brand-50); border-color: var(--color-brand-100); }
 .tutor-portal .tutor-paper-note { position: relative; border: 1px solid #e7dfbd; background: #fff9e5; }
 .tutor-portal .tutor-paper-note::before { content: ''; position: absolute; pointer-events: none; top: 0; right: 0; width: 1.8rem; height: 1.8rem; background: linear-gradient(45deg, #ffdc69 50%, transparent 50%); border-bottom-left-radius: .4rem; }
 .tutor-portal .tutor-filter-bar { background: transparent; border: 0; padding: .25rem 0; }
@@ -148,6 +142,13 @@ body {
 .tutor-today-list > div:nth-child(2) > div { border-left: 2px solid #d4e2f5; padding-left: 1rem; }
 .tutor-booking-row:hover { background: #f5f9ff; }
 .tutor-booking-row:focus-visible { outline: 2px solid #0755d9; outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .tutor-portal main .card { transition: border-color 180ms ease-out, box-shadow 180ms ease-out; }
+  .tutor-portal main .card:hover { border-color: var(--color-brand-200); box-shadow: 0 9px 28px rgb(26 109 255 / 11%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutor-portal main .card { transition: none; }
+}
 @media (min-width: 1024px) {
   .tutor-student-detail:not(.is-selected) { display: none; }
   .tutor-student-detail summary { pointer-events: none; list-style: none; margin-left: 0; }
@@ -159,14 +160,12 @@ body {
 }
 @media (max-width: 639px) {
   .tutor-heading { min-height: 8rem; }
-  .tutor-heading-copy { width: 100%; padding: 1.25rem; }
-  .tutor-heading-art { width: 40%; opacity: .35; }
-  .tutor-heading h1 { font-size: 1.85rem; max-width: 95%; }
-  .tutor-heading .page-title-copy p { font-size: .9rem; }
+  .tutor-heading-copy { width: 100%; padding: 1rem; }
+  .tutor-heading-art { display: none; }
+  .tutor-heading h1 { max-width: 95%; }
   .tutor-heading-actions > div { width: 100%; }
   .tutor-heading-actions a { flex: 1 1 auto; justify-content: center; }
   .tutor-portal main .card { padding: 1rem; }
-  .tutor-portal main .card h2 { font-size: 1.35rem; }
   .tutor-profile-identity { gap: .85rem; }
   .tutor-profile-identity h2 { font-size: 1.5rem; }
   .tutor-profile-identity p { font-size: .85rem; }
