@@ -7,7 +7,7 @@
 // A foreign or missing record always produces the same generic not-found result.
 import { prisma } from '../../config/prisma.js'
 import { CHARACTERISTICS, LANGUAGES, MAX_GRADE, SUBJECTS, SUBJECT_LEVELS } from '../../data/catalog.js'
-import { criteriaSchema } from '../../controllers/parent/matching.controller.js'
+import { criteriaSchema } from '../../utils/matchingCriteria.js'
 import { tutorRecommendationsForParent } from '../matchingApp.service.js'
 import { withSavedTutorLocation } from '../tutorSearchScope.js'
 import { adminConfirmedAttendance, attendanceReviewInclude, buildChildReport } from '../progress.service.js'

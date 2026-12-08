@@ -255,19 +255,30 @@ describe('4. clarification for children', () => {
 })
 
 describe('5. recommendations equal the existing engine; refinements keep other preferences', () => {
-  test('same criteria -> same tutors, scores, labels and order; the assistant saves nothing', async () => {
-    const criteria = { subject: 'Mathematics', level: 'PRIMARY', grade: 5, days: [1], mode: 'EITHER', gender: 'ANY', characteristics: [], budgetMin: null, budgetMax: 60, location: 'Kepong' }
+  test.each([
+    { mode: 'EITHER', location: 'Kepong', total: 1, alternatives: 2 },
+    { mode: 'ONLINE', location: 'Kepong', total: 2, alternatives: 0 },
+    { mode: 'PHYSICAL', location: 'Ipoh, Perak', total: 0, alternatives: 2 },
+  ])('wizard and assistant return the same ranked results for $mode in $location', async ({ mode, location, total, alternatives }) => {
+    const criteria = { subject: 'Mathematics', level: 'PRIMARY', grade: 5, days: [1], budgetMax: 60, mode, location }
     const before = await prisma.matchingRequest.count()
-    script(call('search_tutors', { subject: 'Mathematics', level: 'PRIMARY', grade: 5, days: [1], budgetMax: 60, location: 'Kepong' }), say('Here are the matches.'))
-    const ai = await send(A, { message: 'Maths tutor for Primary 5 on Monday under RM60 near Kepong' })
+    script(call('search_tutors', criteria), say('Here are the matches.'))
+    const ai = await send(A, { message: `Find a Primary 5 maths tutor for Monday under RM60. Mode: ${mode}. Area: ${location}.` })
+    expect(ai.status).toBe(200)
     expect(await prisma.matchingRequest.count()).toBe(before)
     const wizard = await api(A.token).post('/parent/matching', { source: 'WIZARD', criteria })
+    expect(wizard).toMatchObject({ status: 201, total, onlineAlternatives: { total: alternatives } })
     expect(await prisma.matchingRequest.count()).toBe(before + 1)
-    const pick = (t) => ({ id: t.id, score: t.match.score, label: t.match.label, reasons: t.match.reasons })
-    expect(ai.matchResult.tutors.map(pick)).toEqual(wizard.tutors.map(pick))
     expect(ai.matchResult.temporary).toBe(true)
+    expect(ai.matchResult.total).toBe(wizard.total)
+    expect(ai.matchResult.searchScope).toEqual(wizard.searchScope)
+    expect(ai.matchResult.tutors).toEqual(wizard.tutors)
+    expect(ai.matchResult.onlineAlternatives).toEqual(wizard.onlineAlternatives)
+
+    const displayed = total ? wizard.tutors : wizard.onlineAlternatives.tutors
     const card = ai.cards.find((c) => c.type === 'tutor_results')
-    expect(card.tutors[0].id).toBe(wizard.tutors[0].id) // verified-first ordering preserved
+    expect(card.onlineAlternative).toBe(total === 0)
+    expect(card.tutors.map(t => t.id)).toEqual(displayed.map(t => t.id))
   })
 
   test('grade outside every tutor range gives zero matches, honestly', async () => {
