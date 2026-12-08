@@ -64,3 +64,32 @@ test('the tutor footer groups profile actions under Account and opens the tutor 
   await userEvent.click(footer.getByRole('link', { name: 'Open the tutor guide' }))
   expect(screen.getByRole('heading', { name: 'Tutor guide' })).toBeInTheDocument()
 })
+
+test('the tutor account menu opens the profile pages and closes after a choice', async () => {
+  sessionUser = { id: 1, role: 'TUTOR', fullName: 'Test Tutor' }
+  render(<MemoryRouter initialEntries={['/tutor']}><Routes>
+    <Route element={<AppLayout />}><Route path="*" element={<CurrentPage />} /></Route>
+  </Routes></MemoryRouter>)
+
+  const header = within(screen.getByRole('banner'))
+  expect(header.queryByRole('link', { name: 'Edit teaching profile' })).not.toBeInTheDocument()
+  await userEvent.click(header.getByRole('button', { name: 'Account menu' }))
+  expect(header.getAllByRole('link', { name: 'My Profile' }).some(a => a.getAttribute('href') === '/tutor/profile')).toBe(true)
+  expect(header.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+
+  await userEvent.click(header.getByRole('link', { name: 'Edit teaching profile' }))
+  expect(screen.getByRole('heading', { name: '/tutor/setup' })).toBeInTheDocument()
+  expect(header.queryByRole('link', { name: 'Edit teaching profile' })).not.toBeInTheDocument()
+})
+
+test('the parent account menu does not show tutor links', async () => {
+  sessionUser = { id: 1, role: 'PARENT', fullName: 'Test Parent' }
+  render(<MemoryRouter initialEntries={['/parent']}><Routes>
+    <Route element={<AppLayout />}><Route path="*" element={<CurrentPage />} /></Route>
+  </Routes></MemoryRouter>)
+
+  const header = within(screen.getByRole('banner'))
+  await userEvent.click(header.getByRole('button', { name: 'Account menu' }))
+  expect(header.getByRole('link', { name: 'Saved Tutors' })).toBeInTheDocument()
+  expect(header.queryByRole('link', { name: 'Edit teaching profile' })).not.toBeInTheDocument()
+})

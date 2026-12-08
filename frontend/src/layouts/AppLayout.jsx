@@ -148,6 +148,11 @@ function UserMenu() {
               <Icon name="shield" className="h-4 w-4" /> My Complaints
             </Link>
           )}
+          {user.role === 'TUTOR' && ACCOUNT_LINKS.TUTOR.map(([to, label, icon]) => (
+            <Link key={to} to={to} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-brand-50">
+              <Icon name={icon} className="h-4 w-4" /> {label}
+            </Link>
+          ))}
           <LogoutButton icon className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60" />
         </div>
       )}
