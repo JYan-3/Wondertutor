@@ -54,7 +54,7 @@ export const PUBLIC_GUIDES = {
       { icon: 'user', title: 'Create your tutor account', text: 'Choose Tutor during sign-up, enter your account details and verify your email. You can then complete your teaching profile in the Tutor Portal.' },
       { icon: 'cap', title: 'Introduce yourself and set your hours', text: 'Add subjects, levels, experience, your rate and lesson options. Upload verification documents for review, then set available hours and any changes for particular weeks or dates.' },
       { icon: 'calendar', title: 'Respond to lesson requests', text: 'Review the child, subject, time, lesson mode and proposed price. Accept, decline or send a counter-offer. An accepted lesson becomes confirmed after the parent’s payment is verified.' },
-      { icon: 'book', title: 'Teach and record the progress', text: 'For physical lessons, check in using a photo and GPS at the confirmed lesson venue. Online lessons use in-app attendance. Check out and submit the lesson summary, progress notes and any homework.' },
+      { icon: 'book', title: 'Teach and record the progress', text: 'For physical lessons, check in using a photo and GPS at the confirmed lesson venue. For online lessons, save the class link and check in with a screenshot of the class. Check out within 15 minutes after the lesson, then submit the lesson summary, progress notes and any homework within 24 hours.' },
     ],
     noteTitle: 'Your calendar stays in your control',
     note: 'A change for one date replaces that week’s hours for the date. Otherwise, a one-week change replaces the usual weekly schedule. Parents see the available lesson modes and bookable slots for their selected date.',

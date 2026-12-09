@@ -29,7 +29,7 @@ export async function listRates() {
       rateHistory: { orderBy: { id: 'desc' } } }, orderBy: { user: { fullName: 'asc' } },
   })])
   return { base, tutors: tutors.map(t => ({ id: t.id, name: t.user.fullName, hourly: t.hourlyRate,
-    commission: t.commissionRate ?? base, history: t.rateHistory })) }
+    commission: t.commissionRate ?? base, ownCommission: t.commissionRate != null, history: t.rateHistory })) }
 }
 
 export async function setRate(tutorId, admin, input) {
@@ -37,6 +37,17 @@ export async function setRate(tutorId, admin, input) {
     await lockTutor(tx, tutorId)
     const tutor = await tx.tutorProfile.findUnique({ where: { id: tutorId }, include: { user: true } })
     if (!tutor) throw new AppError(404, 'Tutor not found')
+    // Drop the tutor's own rate so they follow the base commission again
+    if (input.kind === 'COMMISSION_BASE') {
+      if (tutor.commissionRate == null) throw new AppError(400, 'This tutor already follows the base commission.')
+      if (!new Prisma.Decimal(tutor.commissionRate).eq(input.previous)) throw stale()
+      const base = await baseCommission(tx)
+      await tx.tutorProfile.update({ where: { id: tutorId }, data: { commissionRate: null } })
+      await tx.tutorRateChange.create({ data: { tutorId, kind: 'COMMISSION', previous: tutor.commissionRate, rate: base, reason: 'Back to base rate. ' + input.reason, changedBy: admin.fullName, adminId: admin.id } })
+      const payload = { title: 'Commission rate changed', message: `You now follow the platform base commission (${base}%), from the next payment. ${input.reason}`, link: '/tutor/earnings', type: 'RATE_UPDATED' }
+      await tx.notification.create({ data: { userId: tutor.userId, ...payload } })
+      return { user: tutor.user, payload }
+    }
     const commission = input.kind === 'COMMISSION'
     const field = commission ? 'commissionRate' : 'hourlyRate'
     const previous = new Prisma.Decimal(tutor[field] ?? await baseCommission(tx))

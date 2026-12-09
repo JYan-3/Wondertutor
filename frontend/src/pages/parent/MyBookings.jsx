@@ -14,7 +14,7 @@ import { fmtDate, fmtDateLong, fmtTime, fmtTimeRange, money, toYmd } from '../..
 import { matchesRecordRef, recordRef } from '../../lib/recordRef'
 import { canEditLessonLocation, hasConfirmedLessonLocation } from '../../lib/lessonLocation'
 import { lessonLocationError, lessonLocationPayload } from '../../lib/lessonLocationInput'
-import { paymentDeadline } from '../../lib/paymentWindow'
+import { paymentDeadline, replyBy } from '../../lib/paymentWindow'
 
 const GROUPS = {
   pending: ['PENDING', 'COUNTER_OFFERED', 'AWAITING_PAYMENT'],
@@ -289,7 +289,7 @@ function bookingHint(b, now) {
   if (b.status === 'AWAITING_PAYMENT') return payable(b, now)
     ? 'Pay by ' + fmtDate(paymentDeadline(b)) + ', ' + fmtTime(paymentDeadline(b))
     : 'The payment window has ended. Refresh to check the latest status.'
-  if (b.status === 'COUNTER_OFFERED') return 'Tutor proposed a different rate.'
+  if (b.status === 'COUNTER_OFFERED') return 'Tutor proposed a different rate. Reply by ' + fmtDate(replyBy(b)) + ', ' + fmtTime(replyBy(b)) + '.'
   if (b.status === 'PENDING') return 'Waiting for the tutor’s response.'
   if (b.status === 'DISPUTED') return 'Attendance is under administrator review.'
   if (b.status === 'COMPLETED') return b.review ? 'Review submitted.' : 'You can leave a review.'
@@ -421,7 +421,7 @@ function BookingDetailActions({ b, now, onCancel, onReview, onReschedule, act })
   const ended = Date.parse(b.endAt) <= now
   const canMove = !['PENDING', 'ESCALATED'].includes(b.reschedule?.status)
   if (b.status === 'PENDING') return <div className="space-y-3">
-    <p className="text-sm text-slate-600">Waiting for the tutor's response.</p>
+    <p className="text-sm text-slate-600">Waiting for the tutor's response. The tutor has until {fmtDate(replyBy(b))}, {fmtTime(replyBy(b))} (Malaysia time) to reply, or the request expires.</p>
     <Btn kind="danger" onClick={() => onCancel(b)}>Cancel Request</Btn>
     <NegotiationForm b={b} act={act} />
   </div>
@@ -430,6 +430,7 @@ function BookingDetailActions({ b, now, onCancel, onReview, onReschedule, act })
       <div><p className="text-slate-600">Your proposed price</p><b>{money(b.proposedPrice)} / hour</b></div>
       <div><p className="text-slate-600">Tutor's counter-offer</p><b>{money(b.counterPrice)} / hour</b></div>
     </div>
+    <p className="text-sm text-slate-600">Reply by {fmtDate(replyBy(b))}, {fmtTime(replyBy(b))} (Malaysia time), or the request expires.</p>
     <div className="grid gap-2 sm:grid-cols-2"><Btn kind="primary" onClick={() => act('/parent/bookings/' + recordRef(b) + '/accept-counter', { version: b.updatedAt })}>Accept Counter Offer</Btn><Btn onClick={() => act('/parent/bookings/' + recordRef(b) + '/decline-counter', { version: b.updatedAt })}>Decline</Btn></div>
     <NegotiationForm b={b} act={act} counter />
   </div>

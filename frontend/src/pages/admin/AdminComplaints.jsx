@@ -258,11 +258,11 @@ function Investigation({ inv }) {
           {b.cancelReason && line('Cancel reason', b.cancelReason)}
           {line('Payment', p ? `${money(p.amount)} · ${p.status.toLowerCase().replace('_', ' ')}${p.method ? ` (${p.method})` : ''}` : 'No payment')}
           {p?.refunds.map((r) => <div key={r.id}>{line('Refund', `${money(r.amount)} · ${r.status.toLowerCase()} (${r.type === 'AUTO' ? 'automatic' : 'Admin review'})`)}</div>)}
-          {line('Attendance', a?.checkInAt ? `Checked in ${fmtDate(a.checkInAt)}${a.distanceMetres != null ? ` · ${Math.round(a.distanceMetres)} m from the address` : ''}${a.checkOutAt ? ', checked out' : ''}` : b.teachingMode === 'ONLINE' ? 'Not tracked for online lessons' : 'No check-in recorded')}
+          {line('Attendance', a?.checkInAt ? `Checked in ${fmtDate(a.checkInAt)}${a.distanceMetres != null ? ` · ${Math.round(a.distanceMetres)} m from the address` : ''}${a.checkOutAt ? ', checked out' : ''}` : 'No check-in recorded')}
           {s && line('Lesson summary', s.content)}
         </dl>
       )}
-      {a?.photoUrl && /^https?:\/\//i.test(a.photoUrl) && <a href={a.photoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"><Icon name="file" className="h-3.5 w-3.5" /> View the check-in photo</a>}
+      {a?.photoUrl && /^https?:\/\//i.test(a.photoUrl) && <a href={a.photoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"><Icon name="file" className="h-3.5 w-3.5" /> {b?.teachingMode === 'ONLINE' ? 'View the check-in screenshot' : 'View the check-in photo'}</a>}
       <div>
         <h4 className="font-semibold text-navy">Record of this account</h4>
         {otherComplaints.length === 0 && warnings.length === 0 ? <p className="text-slate-500">No other complaints or warnings.</p> : (

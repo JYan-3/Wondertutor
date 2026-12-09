@@ -8,6 +8,7 @@ import { fmtDate, fmtTime, fmtTimeRange, money } from '../../lib/format'
 import { gradeLabel } from '../../lib/education'
 import { matchesRecordRef, recordRef } from '../../lib/recordRef'
 import { hasConfirmedLessonLocation, lessonLocationMapUrl } from '../../lib/lessonLocation'
+import { ACCEPT_CUTOFF_HOURS, replyBy } from '../../lib/paymentWindow'
 
 const groups = {
   Requests: ['PENDING', 'COUNTER_OFFERED'], Lessons: ['AWAITING_PAYMENT', 'CONFIRMED'],
@@ -31,8 +32,10 @@ function BookingRowStatus({ booking: b }) {
     if (b.reschedule?.status === 'PENDING') reply = b.reschedule.mine ? 'Waiting for parent to reply to time change' : 'Your reply needed on time change'
   }
   const paymentDue = b.status === 'AWAITING_PAYMENT' && b.payBy
+  const due = ['PENDING', 'COUNTER_OFFERED'].includes(b.status) && replyBy(b)
   return <span className="mt-1 block text-sm font-semibold text-navy">
     {reply && <span className="block">{reply}</span>}
+    {due && <span className="block">{b.status === 'PENDING' ? 'Reply' : 'Parent must reply'} by {fmtDate(due)}, {fmtTime(due)} (MYT)</span>}
     {paymentDue && <span className="block">Payment due {fmtDate(b.payBy)}, {fmtTime(b.payBy)} (MYT)</span>}
     {cancellationReschedule(b) && b.reschedule?.responseBy && <span className="block">Reply by {fmtDate(b.reschedule.responseBy)}, {fmtTime(b.reschedule.responseBy)} (MYT)</span>}
     {!reply && !paymentDue && <span>{b.status[0] + b.status.slice(1).toLowerCase().replaceAll('_', ' ')}</span>}
@@ -106,7 +109,11 @@ function BookingDetails({ b, onUpdate, onReload, openLinkForm }) {
     {cancellationReschedule(b) && <p>The lesson stays cancelled unless the new time is accepted.</p>}
     {cancellationReschedule(b) && request?.responseBy && <p>Reply by {fmtDate(request.responseBy)}, {fmtTime(request.responseBy)} (Malaysia time). If you do not reply, the refund goes to admin review.</p>}
     {b.status === 'AWAITING_PAYMENT' && b.payBy && <p>Held until {fmtDate(b.payBy)}, {fmtTime(b.payBy)} while the parent pays.</p>}
-    {b.status === 'COUNTER_OFFERED' && <p>Waiting for the parent to respond to your offer.</p>}
+    {b.status === 'COUNTER_OFFERED' && <p>Waiting for the parent to respond to your offer by {fmtDate(replyBy(b))}, {fmtTime(replyBy(b))} (Malaysia time). After that, the request expires.</p>}
+    {b.status === 'PENDING' && (now < replyBy(b)
+      ? <p>Reply by {fmtDate(replyBy(b))}, {fmtTime(replyBy(b))} (Malaysia time). Requests must be accepted at least {ACCEPT_CUTOFF_HOURS} hours before the lesson, or they expire.</p>
+      : <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The time to accept this request has ended. It will expire shortly.</p>)}
+    {b.status === 'PENDING' && b.teachingMode === 'PHYSICAL' && !hasConfirmedLessonLocation(b) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">You can accept or counter this request only after the parent adds the lesson address. They have been reminded to add it.</p>}
     {b.teachingMode === 'ONLINE' && active && <div className="space-y-2 border-y border-brand-100 py-4">
       <h3 className="font-bold text-navy">Online classroom</h3>
       <p className="text-sm text-slate-600">The parent can join from their confirmed lesson details.</p>
@@ -119,7 +126,7 @@ function BookingDetails({ b, onUpdate, onReload, openLinkForm }) {
       {request.status === 'PENDING' && (active || cancellationReschedule(b)) && <div className="flex flex-wrap gap-2">{request.mine ? button('withdraw-time') : <>{button('approve-time')}{button('decline-time')}</>}</div>}
     </div>}
     <div className="flex flex-wrap gap-2">
-      {b.status === 'PENDING' && <>{button('accept', true)}{button('counter')}{button('decline')}</>}
+      {b.status === 'PENDING' && <>{now < replyBy(b) && !(b.teachingMode === 'PHYSICAL' && !hasConfirmedLessonLocation(b)) && <>{button('accept', true)}{button('counter')}</>}{button('decline')}</>}
       {active && future && <>{!['PENDING','ESCALATED'].includes(request?.status) && button('reschedule')}{button('cancel')}</>}
       {(active || groups.Requests.includes(b.status) || b.status === 'CANCELLED') && button('escalate')}
     </div>

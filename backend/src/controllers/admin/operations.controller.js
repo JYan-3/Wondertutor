@@ -8,6 +8,7 @@ const period = z.object({ from: ymd().optional(), to: ymd().optional() }).strict
 const rateBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('COMMISSION'), previous: z.number(), rate: commissionRate, reason }).strict(),
   z.object({ kind: z.literal('HOURLY'), previous: z.number(), rate: hourlyRate, reason }).strict(),
+  z.object({ kind: z.literal('COMMISSION_BASE'), previous: z.number(), reason }).strict(),
 ])
 export async function rates(req, res) { res.json(await listRates()) }
 export async function rate(req, res) { await setRate(Number(req.params.id), req.user, rateBody.parse(req.body)); res.sendStatus(204) }

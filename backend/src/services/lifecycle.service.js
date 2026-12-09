@@ -1,18 +1,18 @@
 // Booking housekeeping that runs on a timer, so no booking is left hanging and nobody forgets a lesson.
 //
 //  1. Requests the tutor never answered (PENDING) or counter-offers the parent never answered (COUNTER_OFFERED)
-//     expire when the lesson time arrives.
+//     expire 3 hours before the lesson, the last moment a tutor can accept.
 //  2. Unpaid holds expire at their pay-by time or one hour before the lesson, whichever comes first,
 //     which gives the tutor a clear answer and frees the slot for other parents.
 //  3. Parents and tutors get an in-app reminder once, during the 24 hours before a confirmed lesson. The parent also gets
 //     an email (unless they switched reminder emails off in My Profile).
 //  4. A parent whose booking is waiting for payment gets one reminder (in-app and email) when the payment deadline is
 //     six hours away or closer.
+//  5. A physical lesson with no confirmed address: the parent is reminded when it is found and again in the last 24 hours,
+//     because the tutor cannot accept or check in without it.
 //  6. Lesson reports: the tutor is reminded when the lesson ends and 6 hours before the 24-hour deadline. A lesson with
 //     no report after 24 hours goes to admin as an attendance review, and admin decides whether the tutor is paid.
 //  7. A time-change request nobody answered closes once the lesson (or the proposed new time) has started.
-//  5. A physical lesson with no confirmed address: the parent is reminded when it is found and again in the last 24 hours,
-//     because the tutor cannot accept or check in without it.
 //
 // Nothing here moves money: an expired booking was never paid. Each function takes `now` so tests can control time.
 import { prisma } from '../config/prisma.js'

@@ -45,6 +45,17 @@ test('proposed prices, counter-offers and per-tutor commission have the same cei
   expect((await api(admin.token).patch(`/admin/rates/${t.tutor.id}`, { kind: 'COMMISSION', previous: 10, rate: 30, reason: 'Too high' })).status).toBe(400)
 })
 
+test('admin can put a tutor back on the base commission', async () => {
+  const other = await makeTutor()
+  const rates = () => api(admin.token).get('/admin/rates').then(r => r.tutors.find(x => x.id === other.tutor.id))
+  expect((await api(admin.token).patch(`/admin/rates/${other.tutor.id}`, { kind: 'COMMISSION_BASE', previous: 10, reason: 'Reset' })).status).toBe(400)
+  expect((await api(admin.token).patch(`/admin/rates/${other.tutor.id}`, { kind: 'COMMISSION', previous: 10, rate: 15, reason: 'Trial rate' })).status).toBe(204)
+  expect(await rates()).toMatchObject({ ownCommission: true })
+  expect((await api(admin.token).patch(`/admin/rates/${other.tutor.id}`, { kind: 'COMMISSION_BASE', previous: 15, reason: 'Trial ended' })).status).toBe(204)
+  expect(await rates()).toMatchObject({ ownCommission: false })
+  expect((await prisma.tutorProfile.findUnique({ where: { id: other.tutor.id } })).commissionRate).toBeNull()
+})
+
 test('parents are reminded about a missing lesson address once, then again in the last 24 hours', async () => {
   const b = await lessonAt(new Date(Date.now() + 48 * HOUR), { teachingMode: 'PHYSICAL' })
   const count = () => prisma.notification.count({ where: { userId: p.user.id, type: 'ADDRESS_REMINDER' } })

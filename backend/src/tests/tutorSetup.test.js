@@ -248,15 +248,12 @@ describe('verification', () => {
     expect(removed.isVerified).toBe(true)
   })
 
-  test('a verified tutor cannot change the name checked against the ID', async () => {
+  test('a verified tutor can still change their name', async () => {
     const { token, user } = await signUpTutor()
     await completeSetup(token)
     await prisma.tutorProfile.update({ where: { userId: user.id }, data: { isVerified: true } })
-    const changed = await api(token).put('/tutor/profile', { fullName: 'Someone Else' })
-    expect(changed.status).toBe(400)
-    expect(changed.message).toMatch(/checked against your ID/)
-    // Saving the same name with the rest of the step still works
-    expect((await api(token).put('/tutor/profile', { fullName: 'Daniel Tan', bio: 'I teach maths with lots of worked examples.' })).status).toBe(200)
+    expect((await api(token).put('/tutor/profile', { fullName: 'Daniel Tan Wei' })).status).toBe(200)
+    expect((await prisma.user.findUnique({ where: { id: user.id } })).fullName).toBe('Daniel Tan Wei')
   })
 
   test('the default name avatar can be submitted without a profile photo; verification documents remain required', async () => {

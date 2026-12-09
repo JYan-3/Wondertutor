@@ -240,10 +240,9 @@ describe('tutor profile setup: editing and documents', () => {
     expect(screen.queryByRole('button', { name: 'Remove NRIC' })).not.toBeInTheDocument()
   })
 
-  test('a verified tutor sees the name locked', async () => {
+  test('a verified tutor can still edit the name', async () => {
     setup({ ...COMPLETE, isVerified: true })
-    expect(await screen.findByLabelText(/Full name/)).toHaveAttribute('readonly')
-    expect(screen.getByText(/Checked against your ID/)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Full name/)).not.toHaveAttribute('readonly')
   })
 })
 

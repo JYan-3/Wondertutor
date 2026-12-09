@@ -268,8 +268,7 @@ function BasicStep({ form, update, profile, catalog }) {
     <div className="mt-1">
       <p className="mb-5 text-sm text-slate-600">Used on your profile and for Admin to contact you.</p>
       <div className="grid gap-4 md:grid-cols-2">
-        <Text label="Full name (as on IC)" required value={form.fullName} onChange={set('fullName')} autoComplete="name"
-          readOnly={profile.isVerified} hint={profile.isVerified ? 'Checked against your ID. Contact admin to change it.' : undefined} />
+        <Text label="Full name (as on IC)" required value={form.fullName} onChange={set('fullName')} autoComplete="name" />
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-navy">Email address</span>
           <span className="flex items-center gap-2">

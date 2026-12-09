@@ -54,9 +54,6 @@ const profileSchema = z
 // PUT /tutor/profile: partial save of the setup draft (also used to edit the profile later)
 export async function updateProfile(req, res) {
   const data = profileSchema.parse(req.body)
-  // Admin checked the name against the ID document, so a verified tutor cannot change it
-  if (req.tutor.isVerified && data.fullName !== undefined && data.fullName !== req.user.fullName)
-    throw new AppError(400, 'Your name was checked against your ID. Contact admin to change it.')
   // An emergency contact is someone else, so it cannot be the tutor's own number
   const ownPhone = data.phone ?? req.user.phone
   const contactPhone = data.emergencyContactPhone ?? req.tutor.emergencyContactPhone
