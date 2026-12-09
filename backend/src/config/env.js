@@ -113,6 +113,8 @@ export const env = {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,
     apiSecret: process.env.CLOUDINARY_API_SECRET,
+    // 'aws_rek' turns on the AI picture check (needs the Rekognition add-on in Cloudinary)
+    moderation: process.env.CLOUDINARY_MODERATION || '',
   },
   // Read-only AI assistant (Gemini). Off unless AI_ASSISTANT_ENABLED=true; disabled mode needs no key.
   ai: readAiConfig(process.env),

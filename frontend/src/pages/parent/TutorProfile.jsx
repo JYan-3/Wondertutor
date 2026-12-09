@@ -337,7 +337,7 @@ function ReportReview({ review, onClose, onDone }) {
   return <Modal open onClose={onClose} title="Report this review" footer={<><button disabled={busy} onClick={onClose} className="btn-outline">Cancel</button><button disabled={busy} onClick={submit} className="btn-primary">{busy ? 'Sending…' : 'Send report'}</button></>}>
     <p className="mb-3 text-sm text-slate-600">Reports are private. An administrator will investigate; a report does not automatically remove a review. Please do not report a review simply because you disagree with its rating.</p>
     <label className="block text-sm font-semibold text-navy">Reason<select className="input mt-1" value={reason} onChange={(e) => setReason(e.target.value)}>{REPORT_REASONS.map((item) => <option key={item}>{item}</option>)}</select></label>
-    <label className="mt-3 block text-sm font-semibold text-navy">Details (optional)<textarea rows={3} maxLength={500} className="input mt-1" value={details} onChange={(e) => setDetails(e.target.value)} /></label>
+    <label className="mt-3 block text-sm font-semibold text-navy">Details (optional)<textarea rows={3} maxLength={500} className="input mt-1" data-content-filter="off" value={details} onChange={(e) => setDetails(e.target.value)} /></label>
     <ErrorBox className="mt-3">{error}</ErrorBox>
   </Modal>
 }

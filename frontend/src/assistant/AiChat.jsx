@@ -271,7 +271,7 @@ export default function AiChat({ capabilities, onUseGuided, visible = true }) {
           </button>
         )}
       </div>
-      <form onSubmit={onSubmit} className="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white p-3">
+      <form onSubmit={onSubmit} className="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white p-3" data-content-filter="off">
         <input
           ref={input}
           aria-label="Question for the AI assistant"

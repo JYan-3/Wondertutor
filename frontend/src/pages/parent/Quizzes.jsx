@@ -222,7 +222,7 @@ function ReportQuiz({ quiz, onClose, onSent }) {
     try { await api.post(`/parent/quizzes/${quiz.id}/report`, { reason: reason.trim() }); onSent() }
     catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
   }
-  return <Modal open onClose={onClose} title="Report quiz" width="max-w-lg"><form onSubmit={submit} className="space-y-3"><p>Tell admin what concerns you about {quiz.title}. Do not include your child’s private information.</p><label className="block font-semibold">Reason<textarea required minLength={10} maxLength={1000} className="input mt-1 min-h-24 text-base" value={reason} onChange={e => setReason(e.target.value)} /></label><ErrorBox>{error}</ErrorBox><button className="btn-primary min-h-11 w-full" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button></form></Modal>
+  return <Modal open onClose={onClose} title="Report quiz" width="max-w-lg"><form onSubmit={submit} className="space-y-3" data-content-filter="off"><p>Tell admin what concerns you about {quiz.title}. Do not include your child’s private information.</p><label className="block font-semibold">Reason<textarea required minLength={10} maxLength={1000} className="input mt-1 min-h-24 text-base" value={reason} onChange={e => setReason(e.target.value)} /></label><ErrorBox>{error}</ErrorBox><button className="btn-primary min-h-11 w-full" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button></form></Modal>
 }
 
 function QuizLeaderboard({ quiz }) {

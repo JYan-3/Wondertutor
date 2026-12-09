@@ -5,6 +5,7 @@ import AppLayout from './layouts/AppLayout'
 import ProtectedRoute, { afterLogin } from './components/ProtectedRoute'
 import Students from './pages/tutor/Students'
 import { useAuth } from './context/AuthContext'
+import ContentGuard from './components/ContentGuard'
 
 import Home from './pages/Home'
 import Privacy from './pages/Privacy'
@@ -63,6 +64,7 @@ function GuestOnly({ children }) {
 export default function App() {
   return (
     <Suspense fallback={<div role="status" className="p-6 text-center text-slate-600">Loading page…</div>}>
+    <ContentGuard />
     <Routes>
       <Route path="/admin/login" element={<GuestOnly><AdminLogin /></GuestOnly>} />
       {/* Public */}

@@ -6,6 +6,7 @@ import { tutorHomeAreas } from '../../services/places.service.js'
 import { CHARACTERISTICS, LANGUAGES, MAX_GRADE, SUBJECTS, SUBJECT_LEVELS, isSubjectAtLevel } from '../../data/catalog.js'
 import { cloudinaryUrl, hourlyRate, optionalText, personName, phoneMY, yearsExperience } from '../../utils/validators.js'
 import * as setup from '../../services/tutorSetup.service.js'
+import { assertCleanImage } from '../../services/imageModeration.service.js'
 
 // GET /tutor/catalog: option lists for the setup wizard
 export function catalog(req, res) {
@@ -63,6 +64,7 @@ export async function updateProfile(req, res) {
   const physical = data.offersPhysical ?? req.tutor.offersPhysical
   const online = data.offersOnline ?? req.tutor.offersOnline
   if (!physical && !online) throw new AppError(400, 'Choose physical, online or both')
+  if (data.profilePhotoUrl && data.profilePhotoUrl !== req.user.profilePhotoUrl) await assertCleanImage(data.profilePhotoUrl)
 
   res.json(setup.toSetupDto(await setup.saveProfile(req.tutor, data)))
 }
@@ -105,7 +107,9 @@ const portfolioSchema = z.object({
 
 // POST /tutor/portfolio
 export async function addPortfolioItem(req, res) {
-  const item = await setup.addPortfolioItem(req.tutor, portfolioSchema.parse(req.body))
+  const data = portfolioSchema.parse(req.body)
+  await assertCleanImage(data.fileUrl) // pictures are checked; PDFs are skipped
+  const item = await setup.addPortfolioItem(req.tutor, data)
   res.status(201).json({ id: item.id })
 }
 

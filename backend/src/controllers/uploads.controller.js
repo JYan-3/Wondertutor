@@ -1,9 +1,9 @@
 import { prisma } from '../config/prisma.js'
-import { createHash } from 'node:crypto'
 import { env } from '../config/env.js'
 import { AppError } from '../utils/AppError.js'
 import { v2 as cloudinary } from 'cloudinary'
 import { newVerificationUploadName } from '../services/verificationUpload.js'
+import { MODERATION_KIND, moderationOn } from '../services/imageModeration.service.js'
 
 // POST /api/uploads/signature
 // Cloudinary "signed upload": the browser sends the image directly to Cloudinary using this one-time signature,
@@ -44,11 +44,12 @@ export async function uploadSignature(req, res) {
       const params = { allowed_formats, folder, overwrite: false, public_id, timestamp, type: 'authenticated' }
       return res.json({ cloudName, apiKey, ...params, signature: cloudinary.utils.api_sign_request(params, apiSecret) })
     }
-    const signature = createHash('sha1').update('allowed_formats=' + allowed_formats + '&folder=' + folder + '&timestamp=' + timestamp + '&type=authenticated' + apiSecret).digest('hex')
-    return res.json({ cloudName, apiKey, timestamp, folder, signature, type: 'authenticated', allowed_formats })
+    // Photos only (not PDFs) get the AI picture check; receipts are admin's own uploads
+    const params = { allowed_formats, folder, timestamp, type: 'authenticated', ...(moderationOn() && (purpose === 'attendance' || purpose === 'child-avatar') && { moderation: MODERATION_KIND }) }
+    return res.json({ cloudName, apiKey, ...params, signature: cloudinary.utils.api_sign_request(params, apiSecret) })
   }
   const folder = `wondertutor/${req.user.role.toLowerCase()}s`
-  // Cloudinary signs the alphabetically ordered parameters followed by the API secret
-  const signature = createHash('sha1').update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest('hex')
-  res.json({ cloudName, apiKey, timestamp, folder, signature })
+  // Public photos (profile, review, achievement pictures) are checked unless the browser says the file is a PDF
+  const params = { folder, timestamp, ...(moderationOn() && req.body?.pdf !== true && { moderation: MODERATION_KIND }) }
+  res.json({ cloudName, apiKey, ...params, signature: cloudinary.utils.api_sign_request(params, apiSecret) })
 }

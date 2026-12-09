@@ -11,6 +11,7 @@ import { mediaLink, privateAsset } from './privateMedia.js'
 import { getSettings } from './systemSettings.service.js'
 import { hasConfirmedLessonLocation, lessonLocationFields } from './lessonLocation.service.js'
 import { sendBookingPush } from './webPush.service.js'
+import { flagLessonImage, moderationOn } from './imageModeration.service.js'
 
 export const MISSED_CHECK_IN = 'Missed check-in'
 const CHECK_IN_EARLY_MS = 10 * 60_000
@@ -164,5 +165,12 @@ export async function updateSession(tutorId, id, input) {
       select: { userId: true, type: true, link: true } })
   })
   if (notice) await sendBookingPush(notice.userId, { type: notice.type, link: notice.link })
+  // Lesson pictures are kept even if the image check flags them; admin is asked to look instead
+  if (input.photo?.url && moderationOn()) {
+    try {
+      const b = await prisma.booking.findUnique({ where: { id }, select: { id: true, publicId: true, subject: true } })
+      await flagLessonImage(input.photo.url, { subject: b.subject, ref: publicReference(b) })
+    } catch { console.error('Lesson picture check failed') }
+  }
   return sessionView(tutorId, id)
 }

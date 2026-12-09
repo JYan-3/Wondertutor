@@ -5,6 +5,7 @@ import { prisma } from '../../config/prisma.js'
 import { AppError } from '../../utils/AppError.js'
 import { findLocation } from '../../data/catalog.js'
 import { cleanPreferences, preferencesSchema } from '../../utils/preferences.js'
+import { assertCleanImage } from '../../services/imageModeration.service.js'
 import { imageUrl, optionalText, password, personName, phoneMY } from '../../utils/validators.js'
 
 const toDto = (user, parent) => ({
@@ -40,6 +41,7 @@ const profileSchema = z.object({
 // PUT /parent/profile: email is the login identity, so it cannot be changed here
 export async function updateProfile(req, res) {
   const data = profileSchema.parse(req.body)
+  if (data.profilePhotoUrl && data.profilePhotoUrl !== req.user.profilePhotoUrl) await assertCleanImage(data.profilePhotoUrl)
   const loc = data.address ? findLocation(data.address) : null
   const [user, parent] = await prisma.$transaction([
     prisma.user.update({ where: { id: req.user.id }, data: { fullName: data.fullName, ...(data.phone && { phone: data.phone }), ...(data.profilePhotoUrl !== undefined && { profilePhotoUrl: data.profilePhotoUrl }) } }),
@@ -63,6 +65,7 @@ export async function updatePhoto(req, res) {
   const { profilePhotoUrl } = z
     .object({ profilePhotoUrl: imageUrl().nullable() })
     .parse(req.body)
+  if (profilePhotoUrl && profilePhotoUrl !== req.user.profilePhotoUrl) await assertCleanImage(profilePhotoUrl)
   await prisma.user.update({ where: { id: req.user.id }, data: { profilePhotoUrl } })
   res.json({ profilePhotoUrl })
 }

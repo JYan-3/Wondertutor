@@ -130,7 +130,7 @@ function BookingDetails({ b, onUpdate, onReload, openLinkForm }) {
       {active && future && <>{!['PENDING','ESCALATED'].includes(request?.status) && button('reschedule')}{button('cancel')}</>}
       {(active || groups.Requests.includes(b.status) || b.status === 'CANCELLED') && button('escalate')}
     </div>
-    {form && <form key={form} className="space-y-3 rounded-xl border border-brand-200 p-3" onSubmit={e => {
+    {form && <form key={form} className="space-y-3 rounded-xl border border-brand-200 p-3" data-content-filter={form === 'escalate' ? 'off' : undefined} onSubmit={e => {
       e.preventDefault()
       const fields = Object.fromEntries(new FormData(e.currentTarget))
       if (form === 'counter') fields.price = Number(fields.price)

@@ -4,6 +4,7 @@ import { AppError } from '../../utils/AppError.js'
 import { imageUrl } from '../../utils/validators.js'
 import { reviewContentProblem, reviewFingerprint } from '../../services/reviewContent.js'
 import { complaintInclude, toComplaintDto } from './complaints.controller.js'
+import { assertCleanImage } from '../../services/imageModeration.service.js'
 
 const reviewSchema = z.object({
   rating: z.number({ message: 'Choose a rating' }).int('Choose a rating').min(1, 'Choose a rating').max(5, 'Rating is 1 to 5 stars'),
@@ -25,6 +26,7 @@ async function notifyAdmins(tx, payload) {
 // One review per completed owned booking. Locks serialize aggregates and account-level spam checks.
 export async function createReview(req, res) {
   const data = reviewSchema.parse(req.body)
+  await assertCleanImage(data.photoUrl)
   const booking = await prisma.booking.findFirst({ where: { id: Number(req.params.id), parentId: req.parent.id } })
   if (!booking) throw new AppError(404, 'Booking not found')
   const result = await prisma.$transaction(async (tx) => {

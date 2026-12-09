@@ -18,11 +18,20 @@ export async function uploadImage(file, purpose, bookingId) {
   form.append('timestamp', sig.timestamp)
   form.append('folder', sig.folder)
   form.append('signature', sig.signature)
+  if (sig.moderation) form.append('moderation', sig.moderation)
   const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, { method: 'POST', body: form })
   const json = await res.json()
   if (!res.ok) throw new Error(json.error?.message || 'Upload failed')
+  rejectFlagged(json, attendance)
   const url = sig.type === 'authenticated' ? json.secure_url.replace(/(\/image\/authenticated\/)s--[a-zA-Z0-9_-]+--\//, '$1') : json.secure_url
   return attendance || withdrawal ? { url, version: json.version, signature: json.signature } : url
+}
+
+// The picture check (Cloudinary AI moderation) answers in the upload reply. Public pictures that fail are
+// refused straight away; lesson evidence is still kept, and admin is asked to look at it.
+const REJECTED_PICTURE = 'This picture cannot be used because it may contain nudity, rude gestures or other unsafe content. Please choose another picture.'
+function rejectFlagged(json, keep = false) {
+  if (!keep && json.moderation?.some(m => m.status === 'rejected')) throw new Error(REJECTED_PICTURE)
 }
 
 // Verification documents (NRIC, certificates) may be a PDF or a photo. "auto" lets Cloudinary store either.
@@ -30,7 +39,7 @@ export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 export async function uploadDocument(file, privateDocument = false) {
   if (!DOCUMENT_TYPES.includes(file.type)) throw new Error('Please choose a PDF, JPG or PNG file.')
   if (file.size > 10 * 1024 * 1024) throw new Error('The file must be 10MB or smaller.')
-  const { data: sig } = await api.post('/uploads/signature', privateDocument ? { purpose: 'qualification' } : {})
+  const { data: sig } = await api.post('/uploads/signature', privateDocument ? { purpose: 'qualification' } : { pdf: file.type === 'application/pdf' })
   const form = new FormData()
   if (privateDocument) {
     form.append('type', sig.type)
@@ -43,9 +52,11 @@ export async function uploadDocument(file, privateDocument = false) {
   form.append('timestamp', sig.timestamp)
   form.append('folder', sig.folder)
   form.append('signature', sig.signature)
+  if (sig.moderation) form.append('moderation', sig.moderation)
   const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/${privateDocument ? 'image' : 'auto'}/upload`, { method: 'POST', body: form })
   const json = await res.json()
   if (!res.ok) throw new Error(json.error?.message || 'Upload failed')
+  rejectFlagged(json)
   return privateDocument ? json.secure_url.replace(/(\/image\/authenticated\/)s--[a-zA-Z0-9_-]+--\//, '$1') : json.secure_url
 }
 

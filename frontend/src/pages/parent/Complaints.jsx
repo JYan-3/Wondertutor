@@ -115,7 +115,7 @@ export default function Complaints() {
       )}
 
       <Modal open={open} onClose={close} title="File a complaint">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-4" data-content-filter="off">
           <ErrorBox>{error}</ErrorBox>
           <label className="block"><span className="mb-1.5 block text-sm font-bold text-navy">Category <span className="text-red-500">*</span></span>
             <SelectBox value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>

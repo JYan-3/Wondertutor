@@ -398,7 +398,7 @@ function GuidedChat() {
         ))}
       </div>
 
-      <form onSubmit={onSend} className="flex items-center gap-2 border-t border-slate-100 bg-white p-3">
+      <form onSubmit={onSend} className="flex items-center gap-2 border-t border-slate-100 bg-white p-3" data-content-filter="off">
         <input
           ref={input}
           aria-label="Message to the AI Tutor Assistant"
