@@ -1,14 +1,28 @@
 // Follow records from the tutor delivery portal into the parent's existing
 // booking, homework and progress pages, preserving legacy attendance semantics.
+import { v2 as cloudinary } from 'cloudinary'
+import { env } from '../config/env.js'
 import { prisma } from '../config/prisma.js'
 import { api, makeBooking, makeParent, makeTutor, MONDAY, nextDate, resetDb, startServer, stopServer } from './helpers.js'
 
-beforeAll(async () => { await resetDb(); await startServer() })
-afterAll(stopServer)
+const previous = { ...env.cloudinary }
+beforeAll(async () => {
+  await resetDb()
+  await startServer()
+  Object.assign(env.cloudinary, { cloudName: 'session-test', apiKey: 'test-key', apiSecret: 'test-secret' })
+})
+afterAll(async () => { Object.assign(env.cloudinary, previous); await stopServer() })
+// A signed upload receipt for the online class screenshot
+function screenshot(id) {
+  const public_id = 'wondertutor/attendance/' + id + '/lesson'
+  const version = 1700000000
+  return { version, url: 'https://res.cloudinary.com/session-test/image/authenticated/v' + version + '/' + public_id + '.jpg',
+    signature: cloudinary.utils.api_sign_request({ public_id, version }, env.cloudinary.apiSecret) }
+}
 async function setup(extra = {}) {
   const p = await makeParent(), t = await makeTutor()
   const b = await makeBooking({ tutor: t.tutor, parent: p.parent, child: p.child, date: nextDate(MONDAY), status: 'CONFIRMED',
-    extra: { startAt: new Date(Date.now() - 60_000), endAt: new Date(Date.now() + 60_000), ...extra } })
+    extra: { startAt: new Date(Date.now() - 60_000), endAt: new Date(Date.now() + 60_000), meetingLink: 'https://example.org/class', ...extra } })
   return { p, t, b, tutor: api(t.token), parent: api(p.token), path: '/tutor/bookings/' + b.publicId + '/session' }
 }
 
@@ -18,7 +32,7 @@ test('an owned UUID lesson can be completed online and its real attendance/homew
   expect((await tutor.get('/tutor/bookings/' + b.id + '/session')).id).toBe(b.id)
   expect((await api((await makeTutor()).token).get(path)).status).toBe(404)
   expect((await parent.get(path)).status).toBe(403)
-  expect((await tutor.post(path, { action: 'check-in' })).status).toBe(200)
+  expect((await tutor.post(path, { action: 'check-in', photo: screenshot(b.id) })).status).toBe(200)
   await prisma.booking.update({ where: { id: b.id }, data: { endAt: new Date(Date.now() - 1) } })
   expect((await tutor.post(path, { action: 'check-out' })).status).toBe(200)
   const report = { action: 'report', content: 'Equivalent fractions', progressNote: 'Explains the method independently.',

@@ -19,11 +19,7 @@ export function saveSetting(key, value, admin) {
     await db.$queryRaw`SELECT \`key\` FROM SystemSetting WHERE \`key\` = ${key} FOR UPDATE`
     const existing = await db.systemSetting.findUniqueOrThrow({ where: { key } })
     if (Number(existing.value) === Number(value)) return
-    if (key === 'BASE_COMMISSION_RATE') {
-      // Older verified tutors may still depend on the previous platform rate.
-      const previous = await baseCommission(db)
-      await db.tutorProfile.updateMany({ where: { isVerified: true, commissionRate: null }, data: { commissionRate: previous } })
-    }
+    // Tutors without their own rate (commissionRate null) follow the new base from the next payment
     await db.systemSetting.upsert({ where: { key }, update: { value: String(value) }, create: { key, value: String(value) } })
     await db.systemSettingHistory.create({ data: { key, oldValue: existing.value, newValue: String(value), adminId: admin.id, adminName: admin.fullName } })
   })

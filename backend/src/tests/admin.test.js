@@ -96,10 +96,11 @@ describe('user management', () => {
     expect(replies.map(reply => reply.status)).toEqual([200, 200])
     expect(await prisma.qualification.count({ where: { tutorId: t.tutor.id, status: 'APPROVED' } })).toBe(2)
     expect((await prisma.tutorProfile.findUnique({ where: { id: t.tutor.id } })).isVerified).toBe(true)
-    expect(await prisma.tutorRateChange.count({ where: { tutorId: t.tutor.id, reason: 'Base commission assigned on verification' } })).toBe(1)
+    // Verification no longer copies the base rate: the tutor keeps following it
+    expect((await prisma.tutorProfile.findUnique({ where: { id: t.tutor.id } })).commissionRate).toBeNull()
   })
 
-  test('reviewing while the tutor removes an approved document keeps the badge consistent', async () => {
+  test('an approved document cannot be removed while admin reviews a new one', async () => {
     const t = await makeTutor()
     await prisma.qualification.create({ data: { tutorId: t.tutor.id, kind: 'IDENTITY', title: 'Identity', documentUrl: 'seed://identity', status: 'APPROVED' } })
     const oldDocument = await prisma.qualification.create({ data: { tutorId: t.tutor.id, title: 'Old qualification', documentUrl: 'seed://old-qualification', status: 'APPROVED' } })
@@ -110,8 +111,8 @@ describe('user management', () => {
       api(t.token).del(`/tutor/documents/${oldDocument.id}`),
       api(admin.token).post(`/admin/qualifications/${replacement.id}/review`, { status: 'APPROVED', confirmedReadable: true }),
     ])
-    expect(replies.map(reply => reply.status)).toEqual([200, 200])
-    expect(await prisma.qualification.count({ where: { id: oldDocument.id } })).toBe(0)
+    expect(replies.map(reply => reply.status)).toEqual([409, 200])
+    expect(await prisma.qualification.count({ where: { id: oldDocument.id } })).toBe(1)
     expect((await prisma.tutorProfile.findUnique({ where: { id: t.tutor.id } })).isVerified).toBe(true)
   })
 

@@ -93,6 +93,9 @@ export const optionalText = (max, label = 'Text') =>
 // The fee a tutor asks per hour. The ceiling keeps a typo (RM6000 for RM60) from reaching parents.
 export const HOURLY_RATE_MAX = 500
 export const hourlyRate = ringgit('Hourly rate', HOURLY_RATE_MAX)
+// Platform share of each paid lesson, in %. Base is 10%; admin can set a tutor's own rate up to 25%
+export const COMMISSION_MAX = 25
+export const commissionRate = z.number().min(0, 'Commission cannot be negative').max(COMMISSION_MAX, `Commission cannot be more than ${COMMISSION_MAX}%`).multipleOf(0.01)
 export const yearsExperience = z.number({ message: 'Enter your years of experience' }).int('Years of experience must be a whole number')
   .min(0, 'Years of experience cannot be negative').max(60, 'Years of experience must be 60 or fewer')
 

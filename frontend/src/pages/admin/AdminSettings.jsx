@@ -6,7 +6,7 @@ import { fmtDate, fmtTime } from '../../lib/format'
 const fields = [
   { key: 'GPS_RADIUS_METRES', title: 'GPS check-in distance', hint: 'How close a tutor must be to the lesson address for a physical check-in.', unit: 'metres', min: 50, max: 300, step: 1, type: 'range' },
   { key: 'RATING_THRESHOLD', title: 'Rating warning threshold', hint: 'Flag tutors whose average rating falls below this score for admin review.', unit: 'out of 5', min: 1, max: 5, step: 0.1 },
-  { key: 'BASE_COMMISSION_RATE', title: 'Base commission rate', hint: 'The platform commission assigned when a tutor is newly verified. Existing verified tutors keep their rate.', unit: '%', min: 0, max: 100, step: 0.01 },
+  { key: 'BASE_COMMISSION_RATE', title: 'Base commission rate', hint: 'The platform share of every paid lesson. Tutors without their own rate follow this from the next payment.', unit: '%', min: 0, max: 25, step: 0.01 },
 ]
 
 function SettingCard({ field, initial, onSaved }) {

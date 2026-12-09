@@ -8,7 +8,7 @@ import { notify, notifyWithEmail, sendNotificationEmail } from '../../services/n
 import { sendBookingPush } from '../../services/webPush.service.js'
 import { requestReschedule as askReschedule, respondReschedule, withdrawReschedule } from '../../services/reschedule.service.js'
 import { formatLessonTime, mytToDate, toMinutes } from '../../utils/time.js'
-import { hhmm, id, ringgit, ymd } from '../../utils/validators.js'
+import { HOURLY_RATE_MAX, hhmm, hourlyRate, id, ringgit, ymd } from '../../utils/validators.js'
 import { SUBJECTS } from '../../data/catalog.js'
 import { subjectsOf } from '../../utils/childSubjects.js'
 import { publicReference, recordReference, referenceWhere } from '../../utils/publicIds.js'
@@ -42,7 +42,7 @@ export async function confirmAttendance(req, res) {
 export async function negotiate(req, res) {
   const b = await ownBooking(req)
   const data = z.discriminatedUnion('action', [
-    z.object({ action: z.literal('counter'), price: ringgit('Hourly rate') }),
+    z.object({ action: z.literal('counter'), price: hourlyRate }),
     z.object({ action: z.literal('escalate'), reason: z.string().trim().min(1).max(200) }),
   ]).parse(req.body)
   await prisma.$transaction(async tx => {
@@ -69,7 +69,8 @@ const createSchema = z.object({
   startTime: hhmm('Choose a time').optional(),
   slots: z.array(z.object({ date: ymd('Choose a date'), startTime: hhmm('Choose a time') })).min(1).max(12).optional(),
   teachingMode: z.enum(['ONLINE', 'PHYSICAL'], { message: 'Choose online or physical' }),
-  proposedPrice: ringgit('Proposed price'),
+  // Same ceiling as a tutor's listed rate
+  proposedPrice: ringgit('Proposed price', HOURLY_RATE_MAX),
   subject: z.enum(SUBJECTS, { message: 'Choose a subject from the list' }).optional(),
   messageToTutor: z.string().trim().max(200, 'Message must be 200 characters or fewer').optional(),
   isTrial: z.literal(false).optional(),

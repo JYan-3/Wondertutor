@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import Avatar from './ui/Avatar'
 import Icon from './ui/Icon'
 import { distanceLabel } from '../lib/distance'
-import { ModePills, VerifiedTick } from './ui/Common'
+import { ModePills, RecommendedPill, VerifiedTick } from './ui/Common'
 
 // One tutor card, used by Find a Tutor (browse) and the matching results.
 // With a `match` it also shows the match % badge and the "why we recommend this tutor" reasons.
@@ -40,6 +40,7 @@ export default function TutorCard({ tutor, match, query = '', saved = false, onT
               <span className="min-w-0 break-words">{tutor.name}</span>
               {tutor.verified && <VerifiedTick />}
             </h3>
+            {tutor.verified && <RecommendedPill />}
             <span className="shrink-0 pt-0.5 font-extrabold text-navy">RM {tutor.hourlyRate} <span className="text-xs font-semibold text-slate-500">/ hour</span></span>
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-sm">

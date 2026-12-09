@@ -16,10 +16,16 @@ export const MISSED_CHECK_IN = 'Missed check-in'
 const CHECK_IN_EARLY_MS = 10 * 60_000
 export const CHECK_IN_LATE_MS = 15 * 60_000
 const checkInCloses = b => Math.min(b.startAt.getTime() + CHECK_IN_LATE_MS, b.endAt.getTime())
+// Check-out is open from the lesson end for 15 minutes; the report is due within 24 hours of the lesson end
+export const CHECK_OUT_LATE_MS = 15 * 60_000
+export const REPORT_DUE_MS = 24 * 3_600_000
+export const checkOutCloses = b => b.endAt.getTime() + CHECK_OUT_LATE_MS
+export const reportDue = b => new Date(b.endAt.getTime() + REPORT_DUE_MS)
+const missedCheckOut = (b, now) => Boolean(b.attendance?.checkInAt) && !b.attendance.checkOutAt && now.getTime() >= checkOutCloses(b)
 
 async function booking(db, tutorId, id) {
   const result = await db.booking.findFirst({ where: { id, tutorId }, select: {
-    id: true, publicId: true, status: true, subject: true, startAt: true, endAt: true, teachingMode: true,
+    id: true, publicId: true, status: true, subject: true, startAt: true, endAt: true, teachingMode: true, meetingLink: true,
     latitude: true, longitude: true, location: true, locationConfirmedAt: true, updatedAt: true, child: { select: { name: true } },
     complaints: { where: { category: MISSED_CHECK_IN }, select: { attendanceRefund: { select: { status: true, issuedAt: true, reviewNote: true, payment: { select: { status: true } } } }, id: true, updatedAt: true, attendanceOutcome: true, appealUntil: true, appealUsed: true, penaltyAmount: true, penaltyEffectiveAt: true, tutorReplyPending: true, tutorResponseDueAt: true, reviewHistory: { orderBy: { id: 'asc' } }, evidenceUrl: true, attendanceApproved: true, description: true, status: true, adminResponse: true }, take: 1 },
     tutor: { select: { userId: true } }, parent: { select: { userId: true } }, attendance: true, summary: true,
@@ -35,7 +41,8 @@ export async function sessionView(tutorId, id) {
   const review = b.complaints[0]
   const visibleReview = review && Object.fromEntries(Object.entries(review).filter(([key]) => key !== 'evidenceUrl'))
   return { id, publicId: b.publicId, subject: b.subject, student: b.child.name, status: b.status, startAt: b.startAt, endAt: b.endAt,
-    mode: b.teachingMode, address: b.location, updatedAt: b.updatedAt, ...lessonLocationFields(b),
+    mode: b.teachingMode, address: b.location, meetingLink: b.meetingLink, updatedAt: b.updatedAt, ...lessonLocationFields(b),
+    checkOutCloses: new Date(checkOutCloses(b)), reportDue: reportDue(b),
     review: review ? { ...visibleReview, hasEvidence: Boolean(review.evidenceUrl), attendanceRefund: review.attendanceRefund && { status: review.attendanceRefund.status, attendanceRefundState: attendanceRefundState(review, review.attendanceRefund) }, reviewHistory: review.reviewHistory.filter(entry => !['PREVIOUS_PARENT_RESPONSE', 'PARENT_COMPLAINT'].includes(entry.action)).map(entry => ({ action: entry.action, message: entry.message, createdAt: entry.createdAt })) } : null, radius: settings.GPS_RADIUS_METRES, serverTime: new Date(),
     attendance: a && { checkInAt: a.checkInAt, checkOutAt: a.checkOutAt, distance: a.checkInDistance,
       photo: mediaLink(a.checkInPhotoUrl, 'wondertutor/attendance/' + id) },
@@ -68,6 +75,12 @@ async function checkIn(db, b, input, now) {
     if (!(distance <= radius)) throw new AppError(409, 'Check in within ' + radius + ' metres of the lesson address.')
     verifyPhoto(input.photo, b.id)
     evidence = { checkInLat: lat, checkInLng: lng, checkInDistance: distance, checkInPhotoUrl: input.photo.url }
+  } else {
+    // Online proof: the class link must be saved, and the tutor uploads a screenshot of the class
+    if (!b.meetingLink) throw new AppError(409, 'Add the class link to this lesson before checking in.')
+    if (!input.photo) throw new AppError(400, 'Upload a screenshot of the online class to check in.')
+    verifyPhoto(input.photo, b.id)
+    evidence = { checkInPhotoUrl: input.photo.url }
   }
   const data = { checkInAt: now, ...evidence }
   await db.attendance.upsert({ where: { bookingId: b.id }, create: { bookingId: b.id, ...data }, update: data })
@@ -114,7 +127,8 @@ export async function updateSession(tutorId, id, input) {
       return
     }
     if (input.action === 'request-review') {
-      if (now.getTime() < checkInCloses(b) || b.attendance?.checkInAt) throw new AppError(409, 'You can request a review after the check-in window closes.')
+      const missedCheckIn = !b.attendance?.checkInAt && now.getTime() >= checkInCloses(b)
+      if (!missedCheckIn && !missedCheckOut(b, now)) throw new AppError(409, 'You can request a review after the check-in or check-out window closes.')
       if (b.complaints.length) throw new AppError(409, 'A review has already been requested.')
       if (input.photo) verifyPhoto(input.photo, id, true)
       const refunds = await openAttendanceRefund(db, id)
@@ -131,10 +145,13 @@ export async function updateSession(tutorId, id, input) {
     if (input.action === 'check-in') return checkIn(db, b, input, now)
     if (input.action === 'report' && now < b.endAt) throw new AppError(409, 'The lesson report opens after the scheduled end time.')
     const approvedReport = input.action === 'report' && b.complaints[0]?.attendanceApproved
+    // A report after the 24 hours only goes through once admin has approved the attendance review
+    if (input.action === 'report' && !approvedReport && now >= reportDue(b)) throw new AppError(409, 'The 24-hour report window has ended. Admin will review this lesson.')
     if (!approvedReport && !b.attendance?.checkInAt) throw new AppError(409, 'Check in first.')
     if (input.action === 'check-out') {
       if (now < b.endAt) throw new AppError(409, 'Check-out opens at the scheduled end time.')
       if (b.attendance.checkOutAt) throw new AppError(409, 'You have already checked out.')
+      if (now.getTime() >= checkOutCloses(b)) throw new AppError(409, 'Check-out closed 15 minutes after the lesson. Request an admin review.')
       await db.attendance.update({ where: { bookingId: id }, data: { checkOutAt: now } })
       return
     }

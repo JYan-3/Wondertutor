@@ -28,11 +28,17 @@ describe('assertCanAccept', () => {
     expect(() => assertCanAccept(after(72 * HOUR), NOW)).not.toThrow()
   })
 
+  test('passes just over 3 hours before the lesson', () => {
+    expect(() => assertCanAccept(after(3 * HOUR + MINUTE), NOW)).not.toThrow()
+  })
+
+  // Accepting stops 3 hours before, so the parent always has at least 2 hours to pay
   test.each([
-    ['inside the cutoff', CUTOFF / 2],
-    ['exactly at the cutoff', CUTOFF],
+    ['inside the payment cutoff', CUTOFF / 2],
+    ['2 hours before', 2 * HOUR],
+    ['exactly 3 hours before', 3 * HOUR],
   ])('refuses a lesson %s', (_, untilLesson) => {
-    expect(() => assertCanAccept(after(untilLesson), NOW)).toThrow(expect.objectContaining({ status: 400, message: 'This lesson starts too soon to accept' }))
+    expect(() => assertCanAccept(after(untilLesson), NOW)).toThrow(expect.objectContaining({ status: 400, message: 'Requests must be accepted at least 3 hours before the lesson' }))
   })
 })
 

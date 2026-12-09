@@ -132,10 +132,11 @@ function BookingDetails({ b, onUpdate, onReload, openLinkForm }) {
     }}>
       <h3 className="font-bold text-navy">{labels[form]}</h3>
       {form === 'link' && <label className="block">Class link (HTTPS)<input className="input min-h-11 w-full text-base" type="url" name="url" required pattern="https://.+" maxLength={191} defaultValue={b.meetingLink || ''} placeholder="https://meet.google.com/…" /></label>}
-      {form === 'counter' && <label className="block">Hourly rate (RM)<input className="input min-h-11 text-base" type="number" name="price" required min="0.01" max="1000" step="0.01" /></label>}
+      {form === 'counter' && <label className="block">Hourly rate (RM)<input className="input min-h-11 text-base" type="number" name="price" required min="0.01" max="500" step="0.01" /></label>}
       {form === 'reschedule' && <div className="grid gap-2 sm:grid-cols-2"><label>Date<input className="input min-w-0 text-base" type="date" required name="date" /></label><label>Start time<select className="input text-base" name="startTime">{Array.from({length:15}, (_, i) => String(7+i).padStart(2,'0') + ':00').map(t => <option key={t}>{t}</option>)}</select></label></div>}
       {['cancel','decline','escalate','reschedule'].includes(form) && <label className="block">Reason<textarea className="input text-base" name="reason" required maxLength={200} /></label>}
       {form === 'cancel' && b.status === 'CONFIRMED' && <p className="text-sm">The parent can request a new time or a refund within 48 hours. Otherwise the refund goes to admin review.</p>}
+      {form === 'cancel' && b.status === 'CONFIRMED' && Date.parse(b.startAt) - now < 24 * 3_600_000 && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">This lesson starts within 24 hours. Cancelling now takes a fee of 10% of the lesson fee from your earnings.</p>}
       <div className="flex flex-wrap gap-2"><button disabled={busy || needsRefresh} className="btn-primary min-h-11">{busy ? 'Saving…' : 'Confirm'}</button><button type="button" className="btn-outline min-h-11" disabled={busy} onClick={() => choose('')}>Go back</button></div>
     </form>}
     {error && <ErrorBox>{error}</ErrorBox>}

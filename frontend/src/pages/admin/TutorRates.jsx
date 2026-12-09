@@ -22,7 +22,7 @@ export default function TutorRates() {
           const pct = kind === 'COMMISSION', current = Number(pct ? t.commission : t.hourly)
           return <SectionCard key={kind} title={pct ? 'Commission override' : 'Listed hourly rate'}><p className="mb-3">Current: {pct ? current + '%' : money(current) + ' / hour'}{!pct && '. This is the public profile rate; existing agreed booking prices do not change.'}</p>
             <DecisionForm label="Save new rate" done={() => { setNotice('Rate saved. The tutor has been notified.'); source.reload() }} submit={f => api.patch('/admin/rates/' + t.id, { kind, previous: current, rate: Number(f.rate), reason: f.reason })}>
-              <label className="block">{pct ? 'New commission (%)' : 'New hourly rate (RM)'}<input className="input min-h-11 text-base" type="number" name="rate" required min={pct ? 0 : 0.01} max={pct ? 100 : 500} step="0.01" /></label><Note />
+              <label className="block">{pct ? 'New commission (%)' : 'New hourly rate (RM)'}<input className="input min-h-11 text-base" type="number" name="rate" required min={pct ? 0 : 0.01} max={pct ? 25 : 500} step="0.01" /></label><Note />
             </DecisionForm></SectionCard>
         })}</div><SectionCard title={'Rate history · ' + t.name}><Rows rows={t.history} columns={[
           ['Effective', x => fmtDate(x.createdAt) + ' ' + fmtTime(x.createdAt)], ['Rate', x => x.kind === 'HOURLY' ? 'Listed hourly (RM)' : 'Commission (%)'],

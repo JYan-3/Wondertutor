@@ -102,11 +102,17 @@ async function ledger(db, tutorId, { includeTransactions = false } = {}) {
     if (holding.includes(w.status) || (w.status === 'APPROVED' && !withdrawalPaid(w))) held = held.plus(w.amount)
     if (withdrawalPaid(w)) paidOut = paidOut.plus(w.amount)
   }
-  const penalties = await db.complaint.findMany({ where: { category: 'Missed check-in', status: 'DISMISSED', attendanceOutcome: 'NOT_HELD', penaltyEffectiveAt: { lte: new Date() }, penaltyAmount: { not: null }, booking: { tutorId } }, select: { id: true, penaltyAmount: true, penaltyEffectiveAt: true, bookingId: true, booking: { select: { publicId: true, subject: true } } }, orderBy: { penaltyEffectiveAt: 'desc' } })
+  const attendancePenalties = await db.complaint.findMany({ where: { category: 'Missed check-in', status: 'DISMISSED', attendanceOutcome: 'NOT_HELD', penaltyEffectiveAt: { lte: new Date() }, penaltyAmount: { not: null }, booking: { tutorId } }, select: { id: true, penaltyAmount: true, penaltyEffectiveAt: true, bookingId: true, booking: { select: { publicId: true, subject: true } } }, orderBy: { penaltyEffectiveAt: 'desc' } })
+  const otherPenalties = await db.tutorPenalty.findMany({ where: { tutorId }, include: { booking: { select: { publicId: true, subject: true } } }, orderBy: { createdAt: 'desc' } })
+  // One list for both kinds, newest first; `key` keeps ids from the two tables apart
+  const penalties = [
+    ...attendancePenalties.map(p => ({ ...p, kind: 'ATTENDANCE', key: 'A' + p.id })),
+    ...otherPenalties.map(p => ({ id: p.id, key: 'P' + p.id, kind: p.kind, penaltyAmount: p.amount, penaltyEffectiveAt: p.createdAt, bookingId: p.bookingId, booking: p.booking })),
+  ].sort((a, b) => b.penaltyEffectiveAt - a.penaltyEffectiveAt)
   const penaltyTotal = penalties.reduce((sum, row) => sum.plus(row.penaltyAmount), zero)
   const balance = earned.minus(held).minus(paidOut).minus(penaltyTotal)
   // Compare the lesson earnings reviewed at approval with the current ledger.
-  const basis = basisHash.update('],').update(JSON.stringify(penalties.map(p => [p.id, String(p.penaltyAmount)]))).update(']').digest('hex')
+  const basis = basisHash.update('],').update(JSON.stringify(penalties.map(p => [p.key, String(p.penaltyAmount)]))).update(']').digest('hex')
   // A repeat submission from the same displayed balance must not reserve a second amount.
   const version = createHash('sha256').update([balance, withdrawals[0]?.id || 0, held, paidOut].join('|')).digest('hex')
   return { transactions, withdrawals, earned, pending, held, paidOut, balance, version, basis, penalties, penaltyTotal, amountOwed: Prisma.Decimal.max(paidOut.plus(penaltyTotal).minus(settledEarned), 0) }

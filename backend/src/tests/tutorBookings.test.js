@@ -71,9 +71,17 @@ test('a fee dispute is visible in the admin complaints queue only once', async (
   expect(await prisma.complaint.count({ where: { bookingId: b.id, category: 'Fee negotiation', description: reason } })).toBe(1)
 })
 
-test('physical lessons reject links and elapsed payment holds expire before the lesson cutoff', async () => {
+test('a physical lesson cannot be accepted until the parent adds the address', async () => {
   const { b, act } = await setup({ teachingMode: 'PHYSICAL' })
-  await act('accept')
+  const refused = await act('accept')
+  expect(refused.status).toBe(409)
+  expect(refused.message).toMatch(/not added the lesson address/)
+  expect((await prisma.booking.findUnique({ where: { id: b.id } })).status).toBe('PENDING')
+})
+
+test('physical lessons reject links and elapsed payment holds expire before the lesson cutoff', async () => {
+  const { b, act } = await setup({ teachingMode: 'PHYSICAL', location: '12 Jalan Bukit Bintang, Kuala Lumpur', latitude: 3.1466, longitude: 101.7101, locationConfirmedAt: new Date() })
+  expect((await act('accept')).status).toBe(200)
   expect((await act('link', { url: 'https://example.org/class' })).status).toBe(409)
   const deadline = new Date(Date.now() + 60_000)
   await prisma.booking.update({ where: { id: b.id }, data: { payBy: deadline } })

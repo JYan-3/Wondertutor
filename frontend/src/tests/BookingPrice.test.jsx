@@ -34,11 +34,11 @@ describe.each(['full page', 'profile panel'])('booking price on the %s', entry =
   test.each([
     ['', 'Enter the proposed price.'], ['0', 'more than RM0'], ['-10', 'more than RM0'],
     ['0.001', 'at least RM0.01'], ['0.000000001', 'at least RM0.01'],
-    ['1000.01', 'more than RM1000'], ['50.555', '2 decimal places'], ['1e2', '2 decimal places'],
+    ['500.01', 'more than RM500'], ['50.555', '2 decimal places'], ['1e2', '2 decimal places'],
   ])('invalid price %s shows feedback before submission and blocks the action', async (value, message) => {
     const { input, button } = await open(entry)
     expect(input).toHaveAttribute('min', '0.01')
-    expect(input).toHaveAttribute('max', '1000')
+    expect(input).toHaveAttribute('max', '500')
     expect(input).toHaveAttribute('step', '0.01')
     fireEvent.change(input, { target: { value } })
     expect(input).toHaveAttribute('aria-invalid', 'true')
@@ -57,7 +57,7 @@ describe.each(['full page', 'profile panel'])('booking price on the %s', entry =
   })
 })
 
-test.each([['0.01', '0.02'], ['50.50', '101.00'], ['1000', '2000.00']])('valid hourly price %s submits and totals multiple lessons correctly', async (value, total) => {
+test.each([['0.01', '0.02'], ['50.50', '101.00'], ['500', '1000.00']])('valid hourly price %s submits and totals multiple lessons correctly', async (value, total) => {
   const { input, button } = await open('full page')
   fireEvent.change(input, { target: { value } })
   expect(screen.getByText(`Proposed total: RM${total}. Each lesson is confirmed and paid separately.`)).toBeVisible()

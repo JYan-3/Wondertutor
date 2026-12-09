@@ -4,7 +4,7 @@ import api, { errorMessage } from '../api/client'
 import Avatar from '../components/ui/Avatar'
 import Icon from '../components/ui/Icon'
 import Pagination from '../components/ui/Pagination'
-import { ModePills, VerifiedTick } from '../components/ui/Common'
+import { ModePills, RecommendedPill, VerifiedTick } from '../components/ui/Common'
 import { PublicBookLink } from '../components/PublicBookingActions'
 import { LEVELS } from '../lib/education'
 import { subjectsForLevel } from '../lib/subjects'
@@ -18,7 +18,7 @@ function PublicTutorCards({ tutors, fromSearch }) {
       <article className="card flex h-full flex-col p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <Avatar src={tutor.photoUrl} name={tutor.name} className="h-24 w-20" rounded="rounded-xl" text="text-2xl" />
-          <div className="min-w-0 flex-1"><h2 className="flex items-start gap-1.5 break-words text-lg font-bold text-navy"><span>{tutor.name}</span>{tutor.verified && <VerifiedTick />}</h2><p className="mt-1 flex flex-wrap items-center gap-1 text-sm"><Icon name="star" className="h-4 w-4 text-accent-600" fill /><b>{Number(tutor.rating).toFixed(1)}</b><span className="text-slate-500">({tutor.reviewCount} reviews)</span></p></div>
+          <div className="min-w-0 flex-1"><h2 className="flex items-start gap-1.5 break-words text-lg font-bold text-navy"><span>{tutor.name}</span>{tutor.verified && <VerifiedTick />}</h2>{tutor.verified && <div className="mt-1"><RecommendedPill /></div>}<p className="mt-1 flex flex-wrap items-center gap-1 text-sm"><Icon name="star" className="h-4 w-4 text-accent-600" fill /><b>{Number(tutor.rating).toFixed(1)}</b><span className="text-slate-500">({tutor.reviewCount} reviews)</span></p></div>
         </div>
         <p className="mt-4 text-sm text-slate-700">{tutor.mainSubject} · {tutor.levels}</p>
         <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-600"><Icon name="pin" className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />{tutor.searchMode === 'ONLINE' ? 'Based in ' : ''}{tutor.location}</p>

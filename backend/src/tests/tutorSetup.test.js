@@ -223,7 +223,7 @@ describe('verification', () => {
     expect(await prisma.qualification.count({ where: { id: doc.id } })).toBe(1)
   })
 
-  test('removing an approved document takes the badge away; removing a pending one changes nothing', async () => {
+  test('approved documents cannot be removed; a pending one can, and new ones reach admin', async () => {
     const { token, user } = await signUpTutor()
     await completeSetup(token)
     await api(token).post('/tutor/submit-for-verification')
@@ -232,24 +232,31 @@ describe('verification', () => {
     for (const d of docs) await approveDocument(admin, d.id)
     expect((await api(token).get('/auth/me')).user.tutorStatus).toBe('VERIFIED')
 
-    // An extra pending certificate can come and go without touching the badge
-    await api(token).post('/tutor/documents', { kind: 'QUALIFICATION', title: 'Teaching certificate', documentUrl: docUrl(token) })
-    const extra = await prisma.qualification.findFirst({ where: { tutor: { userId: user.id }, status: 'PENDING' } })
-    expect((await api(token).del(`/tutor/documents/${extra.id}`)).isVerified).toBe(true)
-
+    // An approved document stays on record and the badge stays
     const idDoc = docs.find((d) => d.kind === 'IDENTITY')
-    const removed = await api(token).del(`/tutor/documents/${idDoc.id}`)
-    expect(removed.status).toBe(200)
-    expect(removed.isVerified).toBe(false)
-    expect((await api(token).get('/auth/me')).user.tutorStatus).toBe('CHANGES_REQUESTED')
-    expect((await api(token).get('/tutor/dashboard')).status).toBe(200) // losing the badge locks nothing
-
-    // A new identity document goes back to Admin; approving it restores the badge
-    await api(token).post('/tutor/documents', { kind: 'IDENTITY', title: 'NRIC', documentUrl: docUrl(token) })
-    expect((await api(token).get('/auth/me')).user.tutorStatus).toBe('UNDER_REVIEW')
-    const replacement = await prisma.qualification.findFirst({ where: { tutor: { userId: user.id }, kind: 'IDENTITY' } })
-    await approveDocument(admin, replacement.id)
+    const refused = await api(token).del(`/tutor/documents/${idDoc.id}`)
+    expect(refused.status).toBe(409)
+    expect(refused.message).toMatch(/Approved documents cannot be removed/)
     expect((await api(token).get('/auth/me')).user.tutorStatus).toBe('VERIFIED')
+
+    // A new certificate after submitting tells admin; a pending one can still be removed
+    await api(token).post('/tutor/documents', { kind: 'QUALIFICATION', title: 'Teaching certificate', documentUrl: docUrl(token) })
+    expect(await prisma.notification.count({ where: { userId: admin.user.id, type: 'TUTOR_DOCUMENT_ADDED' } })).toBe(1)
+    const extra = await prisma.qualification.findFirst({ where: { tutor: { userId: user.id }, status: 'PENDING' } })
+    const removed = await api(token).del(`/tutor/documents/${extra.id}`)
+    expect(removed.status).toBe(200)
+    expect(removed.isVerified).toBe(true)
+  })
+
+  test('a verified tutor cannot change the name checked against the ID', async () => {
+    const { token, user } = await signUpTutor()
+    await completeSetup(token)
+    await prisma.tutorProfile.update({ where: { userId: user.id }, data: { isVerified: true } })
+    const changed = await api(token).put('/tutor/profile', { fullName: 'Someone Else' })
+    expect(changed.status).toBe(400)
+    expect(changed.message).toMatch(/checked against your ID/)
+    // Saving the same name with the rest of the step still works
+    expect((await api(token).put('/tutor/profile', { fullName: 'Daniel Tan', bio: 'I teach maths with lots of worked examples.' })).status).toBe(200)
   })
 
   test('the default name avatar can be submitted without a profile photo; verification documents remain required', async () => {

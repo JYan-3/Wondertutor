@@ -20,10 +20,17 @@ beforeAll(async () => {
 afterEach(() => jest.restoreAllMocks())
 afterAll(async () => { Object.assign(env.cloudinary, savedCloudinary); await stopServer() })
 
-test('deletes only the selected private asset and updates the badge', async () => {
-  const identity = await add(tutor, 'identity', { kind: 'IDENTITY', status: 'APPROVED' })
+test('approved documents cannot be removed and their file is kept', async () => {
+  const approved = await add(tutor, 'approved', { kind: 'IDENTITY', status: 'APPROVED' })
+  const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' })
+  expect((await api(tutor.token).del(`/tutor/documents/${approved.id}`)).status).toBe(409)
+  expect(destroy).not.toHaveBeenCalled()
+  expect(await prisma.qualification.findUnique({ where: { id: approved.id } })).not.toBeNull()
+})
+
+test('deletes only the selected private asset', async () => {
+  const identity = await add(tutor, 'identity', { kind: 'IDENTITY', status: 'PENDING' })
   const qualification = await add(tutor, 'degree', { kind: 'QUALIFICATION', status: 'APPROVED' })
-  await prisma.tutorProfile.update({ where: { id: tutor.tutor.id }, data: { isVerified: true } })
   const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' })
   const response = await api(tutor.token).del(`/tutor/documents/${identity.id}`)
   expect(response).toMatchObject({ status: 200, isVerified: false, fileRetained: false })
@@ -33,17 +40,14 @@ test('deletes only the selected private asset and updates the badge', async () =
   expect(await prisma.qualification.findUnique({ where: { id: qualification.id } })).not.toBeNull()
 })
 
-test('a failed Cloudinary deletion leaves the record and badge unchanged and can be retried', async () => {
-  const doc = await add(tutor, 'retry', { kind: 'IDENTITY', status: 'APPROVED' })
-  await prisma.tutorProfile.update({ where: { id: tutor.tutor.id }, data: { isVerified: true } })
+test('a failed Cloudinary deletion leaves the record unchanged and can be retried', async () => {
+  const doc = await add(tutor, 'retry', { kind: 'IDENTITY', status: 'PENDING' })
   const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockRejectedValueOnce(new Error('private provider failure')).mockResolvedValueOnce({ result: 'not found' })
   const failed = await api(tutor.token).del(`/tutor/documents/${doc.id}`)
   expect(failed.status).toBe(503)
   expect(failed.message).not.toContain('private provider failure')
   expect(await prisma.qualification.findUnique({ where: { id: doc.id } })).not.toBeNull()
-  expect((await prisma.tutorProfile.findUnique({ where: { id: tutor.tutor.id } })).isVerified).toBe(true)
   expect((await api(tutor.token).del(`/tutor/documents/${doc.id}`)).status).toBe(200)
-  expect((await prisma.tutorProfile.findUnique({ where: { id: tutor.tutor.id } })).isVerified).toBe(false)
   expect(destroy).toHaveBeenCalledTimes(2)
 })
 

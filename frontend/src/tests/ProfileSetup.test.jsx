@@ -233,15 +233,17 @@ describe('tutor profile setup: editing and documents', () => {
     release()
   })
 
-  test('removing an approved document asks first and does nothing when cancelled', async () => {
+  test('approved documents have no remove button', async () => {
     const approved = { ...COMPLETE, documents: COMPLETE.documents.map((d) => ({ ...d, status: 'APPROVED' })) }
     setup(approved)
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await userEvent.click(await screen.findByRole('button', { name: /Qualifications/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Remove NRIC' }))
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/verified badge is put on hold/))
-    expect(api.delete).not.toHaveBeenCalled()
-    confirm.mockRestore()
+    expect(screen.queryByRole('button', { name: 'Remove NRIC' })).not.toBeInTheDocument()
+  })
+
+  test('a verified tutor sees the name locked', async () => {
+    setup({ ...COMPLETE, isVerified: true })
+    expect(await screen.findByLabelText(/Full name/)).toHaveAttribute('readonly')
+    expect(screen.getByText(/Checked against your ID/)).toBeInTheDocument()
   })
 })
 

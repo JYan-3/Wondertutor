@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, hhmm, ringgit, ymd } from '../../utils/validators.js'
+import { id, hhmm, hourlyRate, ymd } from '../../utils/validators.js'
 import { listBookings, ownBooking, tutorBooking, tutorAction } from '../../services/tutorBooking.service.js'
 import { requestReschedule, respondReschedule, withdrawReschedule } from '../../services/reschedule.service.js'
 
@@ -7,7 +7,7 @@ const reason = z.string().trim().min(1, 'Give a reason').max(200)
 const version = z.iso.datetime()
 const change = z.discriminatedUnion('action', [
   z.object({ action: z.literal('accept'), version }),
-  z.object({ action: z.literal('counter'), version, price: ringgit('Hourly rate') }),
+  z.object({ action: z.literal('counter'), version, price: hourlyRate }),
   z.object({ action: z.enum(['cancel', 'decline', 'escalate']), version, reason }),
   z.object({ action: z.literal('link'), version, url: z.url({ protocol: /^https$/ }).max(191) }),
   z.object({ action: z.literal('reschedule'), date: ymd(), startTime: hhmm().refine(v => v.endsWith(':00'), 'Choose a whole hour'), reason }),

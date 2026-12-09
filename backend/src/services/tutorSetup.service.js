@@ -2,7 +2,6 @@ import { privateAsset, verificationLink } from './privateMedia.js'
 import { watermarkedDocument } from './verificationWatermark.js'
 import { isVerificationUpload } from './verificationUpload.js'
 import { queueRejectedAsset, processVerificationCleanup } from './verificationCleanup.js'
-import { baseCommission } from './systemSettings.service.js'
 import { v2 as cloudinary } from 'cloudinary'
 // Tutor profile setup and verification [YH].
 // A new tutor fills in the setup wizard as a draft, submits it, and Admin reviews the uploaded documents.
@@ -44,11 +43,6 @@ export async function recomputeVerified(db, tutorId) {
   const approved = await db.qualification.groupBy({ by: ['kind'], where: { tutorId, status: 'APPROVED' } })
   const kinds = new Set(approved.map((r) => r.kind))
   const isVerified = kinds.has('IDENTITY') && kinds.has('QUALIFICATION')
-  if (isVerified) {
-    const rate = await baseCommission(db)
-    const assigned = await db.tutorProfile.updateMany({ where: { id: tutorId, isVerified: false, commissionRate: null }, data: { commissionRate: rate } })
-    if (assigned.count) await db.tutorRateChange.create({ data: { tutorId, kind: 'COMMISSION', rate, reason: 'Base commission assigned on verification', changedBy: 'System' } })
-  }
   await db.tutorProfile.update({ where: { id: tutorId }, data: { isVerified } })
   return isVerified
 }
@@ -186,13 +180,20 @@ export async function addDocument(tutor, data) {
     }
     const document = await tx.qualification.create({ data: { ...data, tutorId: tutor.id } })
     await tx.verificationCleanup.deleteMany({ where: { publicId: asset.id } })
+    // After the first submission, a new document goes straight to the review queue, so tell admin
+    if (tutor.verificationSubmittedAt) {
+      const admins = await tx.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })
+      const owner = await tx.user.findUnique({ where: { id: tutor.userId }, select: { fullName: true } })
+      if (admins.length) await tx.notification.createMany({ data: admins.map(a => ({ userId: a.id, type: 'TUTOR_DOCUMENT_ADDED', title: 'New tutor document to review',
+        message: `${owner.fullName} uploaded a new ${data.kind === 'IDENTITY' ? 'identity document' : 'qualification'}: ${data.title}.`, link: '/admin/users' })) })
+    }
     return { document }
   }, { timeout: 90000 })
   return finishRejectedUpload(tutor, outcome)
 }
 
-// Removing an approved document puts the verified badge on hold until Admin approves a replacement:
-// the badge is worked out again from what is left. Pending or rejected documents never affect it.
+// Approved documents stay on record: a tutor can add new ones but not remove them.
+// Pending or rejected documents can be removed, and they never affect the badge.
 export async function removeDocument(tutor, id) {
   return prisma.$transaction(async (tx) => {
     // Serialize changes to documents that can share one Cloudinary asset.
@@ -200,6 +201,7 @@ export async function removeDocument(tutor, id) {
     await tx.$queryRaw`SELECT id FROM Qualification WHERE id = ${id} AND tutorId = ${tutor.id} FOR UPDATE`
     const doc = await tx.qualification.findFirst({ where: { id, tutorId: tutor.id } })
     if (!doc) throw new AppError(404, 'Document not found')
+    if (doc.status === 'APPROVED') throw new AppError(409, 'Approved documents cannot be removed. You can add a new document instead.')
     const folder = `wondertutor/qualifications/${tutor.userId}`
     const asset = privateAsset(doc.documentUrl, folder)
     let fileRetained = false
@@ -213,8 +215,7 @@ export async function removeDocument(tutor, id) {
       throw new AppError(409, 'This document cannot be removed automatically. Please contact admin.')
     }
     await tx.qualification.delete({ where: { id: doc.id } })
-    const currentTutor = await tx.tutorProfile.findUniqueOrThrow({ where: { id: tutor.id }, select: { isVerified: true } })
-    const isVerified = doc.status === 'APPROVED' ? await recomputeVerified(tx, tutor.id) : currentTutor.isVerified
+    const { isVerified } = await tx.tutorProfile.findUniqueOrThrow({ where: { id: tutor.id }, select: { isVerified: true } })
     if (asset && !fileRetained) {
       const { cloudName, apiKey, apiSecret } = env.cloudinary
       if (!apiKey || !apiSecret) throw new AppError(503, 'Document removal is temporarily unavailable. Please try again later.')

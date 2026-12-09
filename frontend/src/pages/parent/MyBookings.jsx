@@ -486,7 +486,7 @@ function NegotiationForm({ b, act, counter = false }) {
     const value = new FormData(e.currentTarget).get('value')
     if (await act('/parent/bookings/' + recordRef(b) + '/negotiate', action === 'counter' ? { action, price: Number(value) } : { action, reason: value })) setAction('')
   }}>
-    {action === 'counter' ? <label>Hourly rate (RM)<input className="input text-base" name="value" type="number" min="0.01" max="1000" step="0.01" required /></label> :
+    {action === 'counter' ? <label>Hourly rate (RM)<input className="input text-base" name="value" type="number" min="0.01" max="500" step="0.01" required /></label> :
       <label>What should admin review?<textarea className="input text-base" name="value" maxLength={200} required /></label>}
     <div className="flex flex-wrap gap-2"><button className="btn-primary min-h-11">Send</button><button type="button" className="btn-outline min-h-11" onClick={() => setAction('')}>Go back</button></div>
   </form>

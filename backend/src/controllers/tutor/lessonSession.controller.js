@@ -7,7 +7,7 @@ const requiredText = z.string().trim().min(1, 'Complete both report fields.').ma
 const action = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['review-reply', 'reconsider']), reason: z.string().trim().min(1).max(1000), photo: photo.optional() }).strict(),
   z.object({ action: z.literal('attach-proof'), photo }).strict(),
-  z.object({ action: z.literal('request-review'), photo: photo.optional(), reason: z.string().trim().min(1, 'Explain why you missed check-in.').max(1000) }).strict(),
+  z.object({ action: z.literal('request-review'), photo: photo.optional(), reason: z.string().trim().min(1, 'Explain what happened.').max(1000) }).strict(),
   z.object({ action: z.literal('check-in'), coords: coords.optional(), photo: photo.optional() }).strict(),
   z.object({ action: z.literal('check-out') }).strict(),
   z.object({ action: z.literal('report'), content: requiredText, progressNote: requiredText, homework: z.string().trim().max(5000).optional(), recommendations: z.string().trim().max(5000).optional() }).strict(),

@@ -268,7 +268,8 @@ function BasicStep({ form, update, profile, catalog }) {
     <div className="mt-1">
       <p className="mb-5 text-sm text-slate-600">Used on your profile and for Admin to contact you.</p>
       <div className="grid gap-4 md:grid-cols-2">
-        <Text label="Full name (as on IC)" required value={form.fullName} onChange={set('fullName')} autoComplete="name" />
+        <Text label="Full name (as on IC)" required value={form.fullName} onChange={set('fullName')} autoComplete="name"
+          readOnly={profile.isVerified} hint={profile.isVerified ? 'Checked against your ID. Contact admin to change it.' : undefined} />
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-navy">Email address</span>
           <span className="flex items-center gap-2">
@@ -459,8 +460,6 @@ function DocumentsStep({ profile, setProfile, onStatus }) {
     setError('')
     setNotice('')
     if (removing) return
-    // Removing an approved document takes the verified badge away until Admin approves a replacement
-    if (d.status === 'APPROVED' && !window.confirm(`"${d.title}" is approved. If you remove it, your verified badge is put on hold until Admin approves a replacement. Remove it?`)) return
     setRemoving(true)
     try {
       const removed = await api.delete(`/tutor/documents/${d.id}`)
@@ -500,9 +499,10 @@ function DocumentsStep({ profile, setProfile, onStatus }) {
                   {d.status === 'REJECTED' && d.reviewNote && <span className="block text-xs text-red-700">Admin: {d.reviewNote}</span>}
                 </span>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{label}</span>
-                <button type="button" disabled={removing} onClick={() => remove(d)} className="flex h-11 w-11 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={`Remove ${d.title}`}>
+                {/* Approved documents stay on record; add a new one instead */}
+                {d.status !== 'APPROVED' && <button type="button" disabled={removing} onClick={() => remove(d)} className="flex h-11 w-11 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={`Remove ${d.title}`}>
                   <Icon name="trash" className="h-5 w-5" />
-                </button>
+                </button>}
               </li>
             )
           })}

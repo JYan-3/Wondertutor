@@ -67,9 +67,21 @@ test('an owned UUID session loads, retains the public link, and submits homework
   expect(await screen.findByText(report.homework)).toBeInTheDocument()
 })
 
+test('online check-in needs the class link and a screenshot', async () => {
+  show({ ...data, mode: 'ONLINE', meetingLink: null })
+  expect(await screen.findByText(/Add the class link in My Bookings/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Screenshot of the online class')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Check in', exact: true })).toBeDisabled()
+})
+
 test('an online check-in conflict can refresh the current attendance without replaying the action', async () => {
-  show({ ...data, mode: 'ONLINE' })
+  const shot = { url: 'https://example.org/class.jpg', version: 1, signature: 'receipt' }
+  uploadImage.mockResolvedValue(shot)
+  show({ ...data, mode: 'ONLINE', meetingLink: 'https://example.org/class' })
   const checkIn = await screen.findByRole('button', { name: 'Check in', exact: true })
+  expect(checkIn).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Screenshot of the online class'), { target: { files: [new File(['shot'], 'shot.png', { type: 'image/png' })] } })
+  expect(await screen.findByText('Screenshot ready for check-in.')).toBeInTheDocument()
   expect(checkIn).toBeEnabled()
   api.post.mockRejectedValueOnce(Object.assign(new Error('You have already checked in.'), { response: { status: 409 } }))
   api.get.mockRejectedValueOnce(new Error('The connection failed while refreshing.'))
@@ -83,7 +95,7 @@ test('an online check-in conflict can refresh the current attendance without rep
   fireEvent.click(screen.getByRole('button', { name: 'Refresh session' }))
   expect(await screen.findByText(/Checked in at/)).toBeInTheDocument()
   expect(api.post).toHaveBeenCalledTimes(1)
-  expect(api.post).toHaveBeenCalledWith('/tutor/bookings/3/session', { action: 'check-in' })
+  expect(api.post).toHaveBeenCalledWith('/tutor/bookings/3/session', { action: 'check-in', photo: shot })
 })
 
 test('a legacy area point cannot collect GPS or photos; refreshing uses the newly confirmed entrance', async () => {
@@ -146,7 +158,7 @@ test('a tutor can explain a missed check-in and see the submitted review', async
   fireEvent.change(screen.getByLabelText(/Supporting photo/), { target: { files: [new File(['proof'], 'lesson.png', { type: 'image/png' })] } })
   await screen.findByText('Proof ready to submit.')
   fireEvent.click(submit)
-  expect(await screen.findByText(/Missed check-in review.*Submitted/)).toBeInTheDocument()
+  expect(await screen.findByText(/Attendance review.*Submitted/)).toBeInTheDocument()
   expect(api.post).toHaveBeenCalledWith('/tutor/bookings/3/session', { action: 'request-review', reason, photo: receipt })
   expect(screen.queryByRole('button', { name: 'Request admin review' })).toBeNull()
 })

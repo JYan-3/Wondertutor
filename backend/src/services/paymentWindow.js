@@ -4,6 +4,9 @@ import { AppError } from '../utils/AppError.js'
 export const PAYMENT_DEADLINE_MINUTES = 60
 
 export const PAYMENT_WINDOW_HOURS = 24
+// A request can only be accepted up to 3 hours before the lesson, so the parent always has at least 2 hours to pay
+export const ACCEPT_CUTOFF_HOURS = 3
+export const acceptCloses = (startAt) => new Date(new Date(startAt).getTime() - ACCEPT_CUTOFF_HOURS * 3_600_000)
 
 const lessonCutoff = (startAt) => new Date(new Date(startAt).getTime() - PAYMENT_DEADLINE_MINUTES * 60_000)
 const earlier = (a, b) => (a < b ? a : b)
@@ -13,7 +16,7 @@ export function newPayBy(startAt, now = new Date()) {
 }
 
 export function assertCanAccept(startAt, now = new Date()) {
-  if (newPayBy(startAt, now) <= now) throw new AppError(400, 'This lesson starts too soon to accept')
+  if (acceptCloses(startAt) <= now) throw new AppError(400, `Requests must be accepted at least ${ACCEPT_CUTOFF_HOURS} hours before the lesson`)
 }
 
 export function paymentDeadline({ payBy, startAt }) {

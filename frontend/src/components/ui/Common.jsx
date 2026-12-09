@@ -22,6 +22,15 @@ export function VerifiedTick({ className = 'h-[18px] w-[18px]' }) {
   )
 }
 
+// Shown beside verified tutors on the parent side: admin checked their ID and a qualification
+export function RecommendedPill() {
+  return (
+    <span title="Admin checked this tutor's ID and qualification" className="pill shrink-0 bg-accent-100 text-navy">
+      <Icon name="sparkle" className="h-3.5 w-3.5 text-accent-600" fill /> Recommended
+    </span>
+  )
+}
+
 export function ModePills({ online, physical }) {
   return (
     <div className="flex gap-2">

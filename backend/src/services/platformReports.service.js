@@ -82,6 +82,7 @@ export async function platformReports(range) {
     prisma.tutorProfile.findMany({ select: { id: true, user: { select: { fullName: true } } } }),
     prisma.complaint.aggregate({ where: { category: 'Missed check-in', status: 'DISMISSED', attendanceOutcome: 'NOT_HELD', penaltyEffectiveAt: { ...whereDate(period), lte: new Date() } }, _sum: { penaltyAmount: true }, _count: { _all: true } }),
   ])
+  const late = await prisma.tutorPenalty.aggregate({ where: { createdAt: whereDate(period) }, _sum: { amount: true }, _count: { _all: true } })
   const months = new Map(), statuses = {}, performance = new Map()
   for (const t of tutors) performance.set(t.id, { tutor: t.user.fullName, bookings: 0, completed: 0, cancelled: 0, reviewed: 0, ratingSum: 0, tutorNet: D(0) })
   for (const b of bookings) {
@@ -106,7 +107,7 @@ export async function platformReports(range) {
     const t = performance.get(row.tutorId)
     t.tutorNet = t.tutorNet.plus(row.tutorNet)
   }
-  return { gross, refunded, commission, netCollected: gross.minus(refunded), penaltiesAssessed: penalties._sum.penaltyAmount ?? D(0), penaltyCount: penalties._count._all, transactionCount: rows.length, bookings: bookings.length,
+  return { gross, refunded, commission, netCollected: gross.minus(refunded), penaltiesAssessed: (penalties._sum.penaltyAmount ?? D(0)).plus(late._sum.amount ?? D(0)), penaltyCount: penalties._count._all + late._count._all, transactionCount: rows.length, bookings: bookings.length,
     statuses, months: [...months.values()].sort((a,b) => a.month.localeCompare(b.month)),
     performance: [...performance.values()].map(t => ({ ...t, rating: t.reviewed ? t.ratingSum / t.reviewed : null })) }
 }

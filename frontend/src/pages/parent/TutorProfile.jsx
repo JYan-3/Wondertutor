@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import PublicBookingActions, { PublicBookLink } from '../../components/PublicBookingActions'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
-import { ErrorBox, Modal, ModePills, SelectBox, Spinner, Stars, VerifiedTick } from '../../components/ui/Common'
+import { ErrorBox, Modal, ModePills, RecommendedPill, SelectBox, Spinner, Stars, VerifiedTick } from '../../components/ui/Common'
 import { dateLabel, dayMonth, fmtShortDate, hhmmLabel, weekdayName } from '../../lib/format'
 import { gradeLabel } from '../../lib/education'
 import { bookingMode } from '../../lib/availability'
@@ -102,7 +102,10 @@ export default function TutorProfile({ publicView = false }) {
             <Avatar src={tutor.photoUrl} name={tutor.name} className="h-[170px] w-[150px]" rounded="rounded-2xl" text="text-5xl" />
             <div className="min-w-0 basis-full sm:flex-1 sm:basis-64">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <h1 className="min-w-0 break-words text-2xl font-extrabold text-navy sm:text-3xl">{tutor.name} {tutor.verified && <VerifiedTick className="inline-block h-6 w-6" />}</h1>
+                <div className="min-w-0">
+                  <h1 className="min-w-0 break-words text-2xl font-extrabold text-navy sm:text-3xl">{tutor.name} {tutor.verified && <VerifiedTick className="inline-block h-6 w-6" />}</h1>
+                  {tutor.verified && <div className="mt-1"><RecommendedPill /></div>}
+                </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <span className="whitespace-nowrap text-xl font-extrabold text-navy">RM {tutor.hourlyRate} / hour</span>
                   {!publicView && <button onClick={toggleFav} disabled={favBusy} aria-pressed={tutor.isFavourite} aria-label={tutor.isFavourite ? `Remove ${tutor.name} from saved tutors` : `Save ${tutor.name}`} className={`flex h-11 w-11 items-center justify-center rounded-lg border ${tutor.isFavourite ? 'border-red-300 bg-red-50 text-red-500' : 'border-slate-200 text-brand-500'} hover:bg-brand-50`}>
@@ -351,7 +354,7 @@ export function BookingPanel({ tutor, kids }) {
   const [childId, setChildId] = useState(recordRef(kids[0]) || '')
   const [mode, setMode] = useState(['ONLINE', 'PHYSICAL'].includes(requestedMode) ? requestedMode : tutor.offersPhysical ? 'PHYSICAL' : 'ONLINE')
   const [price, setPrice] = useState(String(tutor.hourlyRate))
-  const priceError = checkRinggit(price, 'Proposed price')
+  const priceError = checkRinggit(price, 'Proposed price', 500)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
 
@@ -368,7 +371,7 @@ export function BookingPanel({ tutor, kids }) {
   function onContinue() {
     if (!childId) return setError('Add a child first so we can match the lesson to their level.')
     if (!selectedSlots.length && (!date || !time)) return setError('Please choose an available date and time.')
-    const badPrice = checkRinggit(price, 'Proposed price')
+    const badPrice = checkRinggit(price, 'Proposed price', 500)
     if (badPrice) return setError(badPrice)
     if (lesson.conflict) return setError('Some of these hours are online only and some physical only. Send them as separate requests.')
     const lessons = selectedSlots.length ? selectedSlots : [current]

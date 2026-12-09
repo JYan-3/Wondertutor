@@ -63,8 +63,14 @@ function SessionForm({ session: s, setSession }) {
   const distance = locationReady ? distanceFrom(point, s) : null
   const within = distance != null && distance <= s.radius
   const entry = active && locationReady && checkInOpen && !attendance?.checkInAt
-  const exit = active && ended && attendance?.checkInAt && !attendance.checkOutAt
-  const reportReady = active && ended && (attendance?.checkOutAt || s.review?.attendanceApproved) && !s.report
+  // Check-out is open for 15 minutes after the lesson; the report is due within 24 hours of the end
+  // Same windows as the server; worked out here too in case an older response has no deadlines
+  const checkOutCloses = s.checkOutCloses ? Date.parse(s.checkOutCloses) : Date.parse(s.endAt) + 15 * 60_000
+  const reportDue = s.reportDue ? Date.parse(s.reportDue) : Date.parse(s.endAt) + 24 * 3_600_000
+  const exit = active && ended && now < checkOutCloses && attendance?.checkInAt && !attendance.checkOutAt
+  const missedCheckOut = Boolean(attendance?.checkInAt) && !attendance.checkOutAt && now >= checkOutCloses
+  const reportLate = now >= reportDue && !s.review?.attendanceApproved
+  const reportReady = active && ended && (attendance?.checkOutAt || s.review?.attendanceApproved) && !s.report && !reportLate
   const path = '/tutor/bookings/' + recordRef(s) + '/session'
 
   function updateSession(data) {
@@ -98,7 +104,7 @@ function SessionForm({ session: s, setSession }) {
     updateSession(data)
   }
   async function checkIn() {
-    if (!physical) return send({ action: 'check-in' })
+    if (!physical) return send({ action: 'check-in', photo })
     if (!locationReady) throw new Error('The parent must confirm the full lesson address and entrance pin before check-in.')
     // Reacquire GPS at submission in case the tutor moved after the distance check.
     const fresh = await locate()
@@ -150,7 +156,7 @@ function SessionForm({ session: s, setSession }) {
         <SectionCard title="Check in" icon="calendar">
           {s.review ? <div role="status" className="space-y-2 break-words">
             {attendance?.checkInAt && <p>Checked in at {fmtTime(attendance.checkInAt)}.</p>}
-            <p>Missed check-in review · {{ OPEN: 'Submitted', IN_PROGRESS: 'Under review', RESOLVED: 'Resolved', DISMISSED: 'Dismissed' }[s.review.status]}</p>
+            <p>Attendance review · {{ OPEN: 'Submitted', IN_PROGRESS: 'Under review', RESOLVED: 'Resolved', DISMISSED: 'Dismissed' }[s.review.status]}</p>
             {s.review.attendanceRefund?.attendanceRefundState ? <p>{refundHoldLabels[s.review.attendanceRefund.attendanceRefundState]}</p> : s.review.attendanceRefund && <p>Refund review: {{ PENDING: 'Awaiting admin decision', ESCALATED: 'Escalated', APPROVED: 'Approved', REJECTED: 'Declined' }[s.review.attendanceRefund.status]}</p>}
             {s.review.attendanceApproved && <p>Attendance confirmed by admin. {s.report ? 'Report submitted.' : 'You can submit your lesson report below.'}</p>}
             {s.review.hasEvidence && <p>Supporting evidence submitted. Admin can view it during the review.</p>}
@@ -207,15 +213,34 @@ function SessionForm({ session: s, setSession }) {
                   onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; run(() => takePhoto(file)) }} />
               </label>
               {photo && <p role="status">Photo ready for check-in.</p>}
-            </> : <p>Check in from 10 minutes before until 15 minutes after the lesson starts.</p>}
+            </> : <>
+              <p>Check in from 10 minutes before until 15 minutes after the lesson starts, with a screenshot of the online class.</p>
+              {!s.meetingLink && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">Add the class link in My Bookings before you can check in.</p>}
+              <label className="block font-semibold">Screenshot of the online class
+                <input className="input mt-1 min-h-11 w-full min-w-0 text-base" type="file" accept="image/jpeg,image/png" disabled={!entry || busy || !s.meetingLink}
+                  onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; run(() => takePhoto(file)) }} />
+              </label>
+              {photo && <p role="status">Screenshot ready for check-in.</p>}
+            </>}
             {now < checkInOpens && <p>Check-in opens at {fmtTime(checkInOpens)} on {fmtDate(checkInOpens)}.</p>}
             {ended && <p>The scheduled lesson has ended.</p>}
-            <button className="btn-primary min-h-11 w-full sm:w-auto" disabled={!entry || busy || (physical && !(within && photo))} onClick={() => run(checkIn)}>Check in</button>
+            <button className="btn-primary min-h-11 w-full sm:w-auto" disabled={!entry || busy || !photo || (physical ? !within : !s.meetingLink)} onClick={() => run(checkIn)}>Check in</button>
           </div>}
         </SectionCard>
         <SectionCard title="Check out" icon="clock">
-          {attendance?.checkOutAt ? <p>Checked out at {fmtTime(attendance.checkOutAt)}.</p> : <>
-            <p className="mb-3">After checking in, you can check out from {fmtTime(s.endAt)} on {fmtDate(s.endAt)}.</p>
+          {attendance?.checkOutAt ? <p>Checked out at {fmtTime(attendance.checkOutAt)}.</p> : missedCheckOut && !s.review && s.status === 'CONFIRMED' ? <form className="space-y-3" onSubmit={e => {
+            e.preventDefault()
+            run(() => send({ action: 'request-review', reason: reason.trim(), ...(proof && { photo: proof }) }))
+          }}>
+            <p>Check-out closed 15 minutes after the lesson. You can ask an admin to review what happened.</p>
+            <label className="block font-semibold">Why did you miss check-out?
+              <textarea required maxLength={1000} className="input mt-1 min-h-20 w-full text-base" value={reason} onChange={e => setReason(e.target.value)} />
+            </label>
+            {proofField}
+            {proof && <p role="status">Proof ready to submit.</p>}
+            <button className="btn-primary min-h-11" disabled={!reason.trim() || busy || !active}>Request admin review</button>
+          </form> : <>
+            <p className="mb-3">After checking in, you can check out from {fmtTime(s.endAt)} until {fmtTime(checkOutCloses)} on {fmtDate(s.endAt)}.</p>
             <button className="btn-outline min-h-11 w-full sm:w-auto" disabled={!exit || busy} onClick={() => run(() => send({ action: 'check-out' }))}>Check out</button>
           </>}
         </SectionCard>
@@ -228,7 +253,9 @@ function SessionForm({ session: s, setSession }) {
                   <label key={label} className="block text-sm font-semibold">{label}<textarea className="input mt-1 min-h-20 w-full text-base" maxLength={5000} required={required} value={value} onChange={e => setter(e.target.value)} /></label>)}
                 <button disabled={!content.trim() || !progress.trim()} className="btn-primary min-h-11 w-full sm:w-auto">Submit report and complete session</button>
               </fieldset>
-              {!reportReady && <p className="mt-2 text-sm text-slate-600">Check out to write the report.</p>}
+              {!s.report && (reportLate
+                ? <p className="mt-2 text-sm text-red-700">The 24-hour report window has ended. Admin will review this lesson before you are paid.</p>
+                : <p className="mt-2 text-sm text-slate-600">{reportReady ? '' : 'Check out to write the report. '}Submit it by {fmtDate(reportDue)}, {fmtTime(reportDue)} (Malaysia time).</p>)}
             </form>}
         </SectionCard>
       </div>

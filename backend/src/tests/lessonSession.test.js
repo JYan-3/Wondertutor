@@ -17,7 +17,7 @@ afterAll(async () => { Object.assign(env.cloudinary, previous); await stopServer
 
 async function lesson(extra = {}) {
   const b = await makeBooking({ tutor: t.tutor, child: p.child, parent: p.parent, date: nextDate(MONDAY), status: 'CONFIRMED',
-    extra: { startAt: new Date(Date.now() - 60000), endAt: new Date(Date.now() + 60000), ...extra } })
+    extra: { startAt: new Date(Date.now() - 60000), endAt: new Date(Date.now() + 60000), meetingLink: 'https://example.org/class', ...extra } })
   const path = '/tutor/bookings/' + b.id + '/session'
   return { b, path, send: fields => api(t.token).post(path, fields) }
 }
@@ -71,11 +71,14 @@ test('physical check-in rechecks the saved radius, photo receipt, and lesson own
   expect((await send({ action: 'check-out' })).status).toBe(409)
 })
 
-test('online attendance needs no location and completing the report publishes it to the parent once', async () => {
+test('online attendance needs a class screenshot, no location, and completing the report publishes it to the parent once', async () => {
   const { b, send } = await lesson()
   const report = { action: 'report', content: 'Fractions', progressNote: 'Adds mixed fractions independently.', recommendations: 'Practise division.' }
   expect((await send(report)).status).toBe(409)
-  expect((await send({ action: 'check-in' })).attendance.distance).toBeNull()
+  expect((await send({ action: 'check-in' })).status).toBe(400)
+  const view = await send({ action: 'check-in', photo: proof(b.id) })
+  expect(view.attendance.distance).toBeNull()
+  expect(view.attendance.photo).toContain('signature=')
   expect((await send(report)).status).toBe(409)
   await prisma.booking.update({ where: { id: b.id }, data: { endAt: new Date(Date.now() - 1) } })
   expect((await send({ action: 'check-out' })).attendance.checkOutAt).toBeTruthy()
@@ -100,7 +103,7 @@ test('Iris can follow Alya from the dashboard through attendance and the report 
   const path = nextLesson.to
   expect(Number((await client.get('/tutor/earnings')).pending)).toBe(88)
   await prisma.booking.update({ where: { id: booking.id }, data: { startAt: new Date(Date.now() - 60000), endAt: new Date(Date.now() + 60000) } })
-  expect((await client.post(path, { action: 'check-in' })).status).toBe(200)
+  expect((await client.post(path, { action: 'check-in', photo: proof(booking.id) })).status).toBe(200)
   await prisma.booking.update({ where: { id: booking.id }, data: { endAt: new Date(Date.now() - 1) } })
   expect((await client.post(path, { action: 'check-out' })).status).toBe(200)
   const notes = { progressNote: 'Recognises equivalent fractions.', homework: 'Complete five fraction exercises.' }
@@ -123,7 +126,7 @@ test('missing coordinates, unconfirmed bookings and future lessons cannot check 
 
 test('check-in opens 10 minutes early and review is available after the first 15 minutes', async () => {
   const early = await lesson({ teachingMode: 'ONLINE', startAt: new Date(Date.now() + 9 * 60_000), endAt: new Date(Date.now() + 69 * 60_000) })
-  expect((await early.send({ action: 'check-in' })).status).toBe(200)
+  expect((await early.send({ action: 'check-in', photo: proof(early.b.id) })).status).toBe(200)
   const late = await lesson({ teachingMode: 'ONLINE', startAt: new Date(Date.now() - 16 * 60_000), endAt: new Date(Date.now() + 44 * 60_000) })
   expect((await late.send({ action: 'check-in' })).status).toBe(409)
   expect((await late.send({ action: 'request-review', reason: 'My phone was unavailable.' })).status).toBe(200)
@@ -320,4 +323,33 @@ test.each([
     expect((await finance(approve)).status).toBe(204)
     expect((await finance(transfer)).status).toBe(204)
   }
+})
+
+test('online check-in needs the class link first', async () => {
+  const { b, send } = await lesson({ meetingLink: null })
+  const refused = await send({ action: 'check-in', photo: proof(b.id) })
+  expect(refused.status).toBe(409)
+  expect(refused.message).toMatch(/class link/)
+})
+
+test('check-out closes 15 minutes after the lesson; a missed check-out goes to admin review', async () => {
+  const { b, send } = await lesson()
+  expect((await send({ action: 'check-in', photo: proof(b.id) })).status).toBe(200)
+  await prisma.booking.update({ where: { id: b.id }, data: { endAt: new Date(Date.now() - 15 * 60_000 - 1000) } })
+  const closed = await send({ action: 'check-out' })
+  expect(closed.status).toBe(409)
+  expect(closed.message).toMatch(/15 minutes/)
+  expect((await send({ action: 'request-review', reason: 'My laptop shut down after the class.' })).status).toBe(200)
+  expect(await prisma.complaint.count({ where: { bookingId: b.id, category: 'Missed check-in' } })).toBe(1)
+})
+
+test('the report is due within 24 hours of the lesson end', async () => {
+  const { b, send } = await lesson()
+  expect((await send({ action: 'check-in', photo: proof(b.id) })).status).toBe(200)
+  await prisma.booking.update({ where: { id: b.id }, data: { endAt: new Date(Date.now() - 1) } })
+  expect((await send({ action: 'check-out' })).status).toBe(200)
+  await prisma.booking.update({ where: { id: b.id }, data: { endAt: new Date(Date.now() - 24 * 3_600_000 - 1000) } })
+  const late = await send({ action: 'report', content: 'Fractions', progressNote: 'Adds fractions.' })
+  expect(late.status).toBe(409)
+  expect(late.message).toMatch(/24-hour report window/)
 })

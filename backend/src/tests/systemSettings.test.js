@@ -39,15 +39,17 @@ test('setting history records the old and new value and is restricted to admins'
   expect(changes[0]).toMatchObject({ oldValue: before.value, newValue: '175', adminName: expect.any(String), adminId: expect.any(Number) })
 })
 
-test('existing verified tutors retain their rate and newly verified tutors receive the saved base', async () => {
-  const { tutor: existing } = await makeTutor()
-  await prisma.tutorProfile.update({ where: { id: existing.id }, data: { isVerified: true } })
+test('tutors without their own rate follow the base; an admin-set rate stays; both are capped at 25%', async () => {
+  const { tutor: custom } = await makeTutor()
+  await prisma.tutorProfile.update({ where: { id: custom.id }, data: { isVerified: true, commissionRate: 15 } })
   const { tutor } = await makeTutor()
   await prisma.qualification.createMany({ data: ['IDENTITY', 'QUALIFICATION'].map(kind => ({
     kind, tutorId: tutor.id, status: 'APPROVED', title: kind, documentUrl: '/sample',
   })) })
-  expect((await admin.patch(path, { key: 'BASE_COMMISSION_RATE', value: 12.75 })).status).toBe(200)
   await prisma.$transaction(tx => recomputeVerified(tx, tutor.id))
-  expect((await prisma.tutorProfile.findUnique({ where: { id: tutor.id } })).commissionRate.toNumber()).toBe(12.75)
-  expect((await prisma.tutorProfile.findUnique({ where: { id: existing.id } })).commissionRate.toNumber()).toBe(10)
+  expect((await admin.patch(path, { key: 'BASE_COMMISSION_RATE', value: 12.75 })).status).toBe(200)
+  // Verification copies nothing, so the new base applies to this tutor straight away
+  expect((await prisma.tutorProfile.findUnique({ where: { id: tutor.id } })).commissionRate).toBeNull()
+  expect((await prisma.tutorProfile.findUnique({ where: { id: custom.id } })).commissionRate.toNumber()).toBe(15)
+  expect((await admin.patch(path, { key: 'BASE_COMMISSION_RATE', value: 25.01 })).status).toBe(400)
 })

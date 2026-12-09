@@ -84,14 +84,14 @@ export default function BookLesson() {
   }
   const teachesChild = !child || tutor.grades.includes(gradeLabel(child.educationLevel, child.grade))
   const lesson = bookingMode(selectedSlots, mode) // an hour set to one mode decides the mode
-  const priceError = checkRinggit(price, 'Proposed price')
+  const priceError = checkRinggit(price, 'Proposed price', 500)
 
   async function send() {
     setError('')
     if (!child) return setError('Please choose a child (add one under My Children first).')
     if (!selectedSlots.length) return setError('Please select an available time on the calendar.')
     if (lesson.conflict) return setError('Some of these hours are online only and some physical only. Send them as separate requests.')
-    const problem = checkRinggit(price, 'Proposed price') || checkText(msg, { label: 'Message', max: 200 })
+    const problem = checkRinggit(price, 'Proposed price', 500) || checkText(msg, { label: 'Message', max: 200 })
       || (lesson.mode === 'PHYSICAL' ? lessonLocationError(lessonLocation) : '')
     if (problem) return setError(problem)
     setBusy(true)

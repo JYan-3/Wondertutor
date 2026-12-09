@@ -6,8 +6,11 @@ import { assertSlotBookable, assertChildFree } from './booking.service.js'
 import { newPayBy, assertCanAccept, paymentDeadline } from './paymentWindow.js'
 import { notifyWithEmail } from './notification.service.js'
 import { formatLessonTime } from '../utils/time.js'
-import { lessonLocationFields } from './lessonLocation.service.js'
+import { hasConfirmedLessonLocation, lessonLocationFields } from './lessonLocation.service.js'
 import { CANCELLATION_CHOICE_HOURS, cancellationResponseDeadline } from './cancellationChoice.service.js'
+
+export const LATE_CANCEL_HOURS = 24
+export const LATE_CANCEL_FEE = '0.10'
 
 const include = {
   payment: { select: { status: true, refunds: tutorRefunds } },
@@ -78,10 +81,11 @@ export async function tutorAction(tutorId, id, input) {
       await escalateBooking(tx, b, b.tutor.userId, reason)
       return { b, title: 'Tutor requested admin review', message: reason }
     }
-    let data, title, message
+    let data, title, message, lateFee = false
     if (['accept', 'counter', 'decline'].includes(action)) {
       if (b.status !== 'PENDING') throw new AppError(409, 'This request has already been answered.')
       if (action !== 'decline') {
+        if (b.teachingMode === 'PHYSICAL' && !hasConfirmedLessonLocation(b)) throw new AppError(409, 'The parent has not added the lesson address yet. They have been reminded to add it.')
         await checkOfferTime(tx, b)
         assertCanAccept(b.startAt)
       }
@@ -112,6 +116,8 @@ export async function tutorAction(tutorId, id, input) {
         data.cancellationChoiceStatus = 'OPEN'
         data.cancellationChoiceUntil = new Date(Date.now() + CANCELLATION_CHOICE_HOURS * 3_600_000)
       }
+      // Same rule as a parent's late cancellation: inside 24 hours, 10% of the lesson fee
+      lateFee = b.payment?.status === 'PAID' && b.startAt.getTime() - Date.now() < LATE_CANCEL_HOURS * 3_600_000
       title = 'Tutor cancelled your lesson'
       message = b.payment?.status === 'PAID' ? `${reason} Choose a new time or request a refund within ${CANCELLATION_CHOICE_HOURS} hours. If you do not choose, the refund goes to admin review.` : reason
     }
@@ -120,6 +126,10 @@ export async function tutorAction(tutorId, id, input) {
     if (action === 'cancel') {
       await tx.payment.updateMany({ where: { bookingId: id, status: 'PENDING' }, data: { status: 'FAILED' } })
       await tx.rescheduleRequest.updateMany({ where: { bookingId: id, status: { in: ['PENDING', 'ESCALATED'] } }, data: { status: 'REJECTED' } })
+      if (lateFee) {
+        const amount = (await tx.payment.findUnique({ where: { bookingId: id }, select: { amount: true } })).amount.mul(LATE_CANCEL_FEE).toDecimalPlaces(2)
+        await tx.tutorPenalty.create({ data: { tutorId, bookingId: id, kind: 'LATE_CANCELLATION', amount, reason: 'Cancelled less than 24 hours before the lesson' } })
+      }
     }
     return { b, title, message }
   })

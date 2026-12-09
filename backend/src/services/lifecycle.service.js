@@ -8,6 +8,11 @@
 //     an email (unless they switched reminder emails off in My Profile).
 //  4. A parent whose booking is waiting for payment gets one reminder (in-app and email) when the payment deadline is
 //     six hours away or closer.
+//  6. Lesson reports: the tutor is reminded when the lesson ends and 6 hours before the 24-hour deadline. A lesson with
+//     no report after 24 hours goes to admin as an attendance review, and admin decides whether the tutor is paid.
+//  7. A time-change request nobody answered closes once the lesson (or the proposed new time) has started.
+//  5. A physical lesson with no confirmed address: the parent is reminded when it is found and again in the last 24 hours,
+//     because the tutor cannot accept or check in without it.
 //
 // Nothing here moves money: an expired booking was never paid. Each function takes `now` so tests can control time.
 import { prisma } from '../config/prisma.js'
@@ -19,8 +24,12 @@ import { expireCancellationChoices, expireCancellationResponses, remindCancellat
 import { retryVerificationCleanups } from './verificationCleanup.js'
 import { retryAttendanceEvidenceCleanups } from './attendanceEvidenceCleanup.js'
 import { retryPaymentEmails } from './paymentEmailDelivery.js'
+import { hasConfirmedLessonLocation } from './lessonLocation.service.js'
+import { MISSED_CHECK_IN, REPORT_DUE_MS, reportDue } from './lessonSession.service.js'
+import { openAttendanceRefund } from './attendanceRefund.js'
+import { attendanceResponseDeadline } from './attendanceResponse.js'
 
-import { paymentDeadline, PAYMENT_DEADLINE_MINUTES } from './paymentWindow.js'
+import { paymentDeadline, PAYMENT_DEADLINE_MINUTES, ACCEPT_CUTOFF_HOURS } from './paymentWindow.js'
 export { PAYMENT_DEADLINE_MINUTES }
 export const REMINDER_HOURS = 24
 export const PAYMENT_REMINDER_HOURS = 6
@@ -44,15 +53,17 @@ async function expire(booking, reason, parentMessage) {
 
 export async function expireStaleBookings(now = new Date()) {
   const include = { parent: true, tutor: true }
-  const unanswered = await prisma.booking.findMany({ where: { status: { in: ['PENDING', 'COUNTER_OFFERED'] }, startAt: { lte: now } }, include })
+  // Nobody can accept within the last 3 hours, so an unanswered request closes then
+  const acceptEnd = new Date(now.getTime() + ACCEPT_CUTOFF_HOURS * 3_600_000)
+  const unanswered = await prisma.booking.findMany({ where: { status: { in: ['PENDING', 'COUNTER_OFFERED'] }, startAt: { lte: acceptEnd } }, include })
   const deadline = new Date(now.getTime() + PAYMENT_DEADLINE_MINUTES * 60_000)
   const unpaid = await prisma.booking.findMany({ where: { status: 'AWAITING_PAYMENT', OR: [{ startAt: { lte: deadline } }, { payBy: { lte: now } }] }, include })
 
   let expired = 0
   for (const b of unanswered) {
     const ok = b.status === 'PENDING'
-      ? await expire(b, 'Expired: the tutor did not respond before the lesson time', `Your ${b.subject} request for ${when(b.startAt)} expired because the tutor did not respond in time. You can book another tutor or time.`)
-      : await expire(b, 'Expired: the counter-offer was not answered before the lesson time', `The counter-offer for your ${b.subject} lesson on ${when(b.startAt)} expired. You can send a new request.`)
+      ? await expire(b, 'Expired: the tutor did not respond at least 3 hours before the lesson', `Your ${b.subject} request for ${when(b.startAt)} expired because the tutor did not respond in time. You can book another tutor or time.`)
+      : await expire(b, 'Expired: the counter-offer was not answered at least 3 hours before the lesson', `The counter-offer for your ${b.subject} lesson on ${when(b.startAt)} expired. You can send a new request.`)
     if (ok) expired++
   }
   for (const b of unpaid) {
@@ -117,6 +128,98 @@ export async function sendPaymentReminders(now = new Date()) {
   return { sent }
 }
 
+export async function sendAddressReminders(now = new Date()) {
+  const lessons = await prisma.booking.findMany({
+    where: { teachingMode: 'PHYSICAL', status: { in: ['PENDING', 'COUNTER_OFFERED', 'AWAITING_PAYMENT', 'CONFIRMED'] }, startAt: { gt: now } },
+    include: { parent: { include: { user: true } }, child: true },
+  })
+  let sent = 0
+  for (const b of lessons) {
+    if (hasConfirmedLessonLocation(b)) continue
+    const link = `/parent/bookings?booking=${publicReference(b)}`
+    const before = await prisma.notification.count({ where: { userId: b.parent.userId, type: 'ADDRESS_REMINDER', link } })
+    const lastDay = b.startAt - now <= REMINDER_HOURS * 3_600_000
+    if (before >= 2 || (before === 1 && !lastDay)) continue
+    await remind(b.parent.user, {
+      type: 'ADDRESS_REMINDER',
+      title: 'Add the lesson address',
+      message: `Please add the full address and map pin for ${b.child.name}'s ${b.subject} lesson on ${when(b.startAt)}. The tutor cannot accept or check in without it.`,
+      link,
+    })
+    sent++
+  }
+  return { sent }
+}
+
+const REPORT_LAST_REMINDER_MS = 6 * 3_600_000
+
+export async function sendReportReminders(now = new Date()) {
+  const lessons = await prisma.booking.findMany({
+    where: { status: 'CONFIRMED', summary: { is: null }, endAt: { lte: now, gt: new Date(now.getTime() - REPORT_DUE_MS) } },
+    include: { tutor: true, child: true },
+  })
+  let sent = 0
+  for (const b of lessons) {
+    const link = `/tutor/bookings/${publicReference(b)}/session`
+    const before = await prisma.notification.count({ where: { userId: b.tutor.userId, type: 'REPORT_REMINDER', link } })
+    const lastHours = reportDue(b) - now <= REPORT_LAST_REMINDER_MS
+    if (before >= 2 || (before === 1 && !lastHours)) continue
+    await notify(b.tutor.userId, { type: 'REPORT_REMINDER', title: 'Lesson report due',
+      message: `Please check out and submit the report for ${b.child.name}'s ${b.subject} lesson by ${when(reportDue(b))}. After that, admin reviews the lesson before you are paid.`, link })
+    sent++
+  }
+  return { sent }
+}
+
+// No report 24 hours after the lesson: open an attendance review so admin decides whether the lesson is paid
+export async function flagMissingReports(now = new Date()) {
+  const due = await prisma.booking.findMany({
+    where: { status: 'CONFIRMED', summary: { is: null }, endAt: { lte: new Date(now.getTime() - REPORT_DUE_MS) }, complaints: { none: { category: MISSED_CHECK_IN } } },
+    select: { id: true },
+  })
+  let flagged = 0
+  for (const { id } of due) {
+    const done = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM Booking WHERE id = ${id} FOR UPDATE`
+      const b = await tx.booking.findUnique({ where: { id }, include: { summary: true, tutor: true, parent: true, complaints: { where: { category: MISSED_CHECK_IN }, select: { id: true } } } })
+      if (b.status !== 'CONFIRMED' || b.summary || b.complaints.length) return false
+      const refunds = await openAttendanceRefund(tx, id)
+      await tx.complaint.create({ data: { bookingId: id, filedById: b.tutor.userId, category: MISSED_CHECK_IN,
+        description: 'Automatic review: no lesson report was submitted within 24 hours of the lesson end.',
+        attendanceRefundId: refunds.length === 1 ? refunds[0].id : null, parentResponseDueAt: attendanceResponseDeadline(now) } })
+      const admins = await tx.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })
+      const title = 'Lesson report missing'
+      await tx.notification.createMany({ data: [
+        ...admins.map(a => ({ userId: a.id, type: 'COMPLAINT_NEW', title, message: `No report was submitted for the ${b.subject} lesson within 24 hours.`, link: '/admin/complaints' })),
+        { userId: b.tutor.userId, type: 'ATTENDANCE_REVIEW', title, message: `The ${b.subject} report was not submitted within 24 hours, so admin will review the lesson before you are paid.`, link: `/tutor/bookings/${publicReference(b)}/session` },
+        { userId: b.parent.userId, type: 'ATTENDANCE_REVIEW', title, message: `The tutor did not submit the ${b.subject} lesson report in time. Please tell admin within 48 hours whether the lesson took place.`, link: `/parent/bookings?booking=${publicReference(b)}` },
+      ] })
+      return true
+    })
+    if (done) flagged++
+  }
+  return { flagged }
+}
+
+export async function expireRescheduleRequests(now = new Date()) {
+  const stale = await prisma.rescheduleRequest.findMany({
+    where: { status: 'PENDING', booking: { status: { in: ['AWAITING_PAYMENT', 'CONFIRMED'] } }, OR: [{ newStartAt: { lte: now } }, { booking: { startAt: { lte: now } } }] },
+    include: { booking: { include: { parent: true, tutor: true } } },
+  })
+  let expired = 0
+  for (const r of stale) {
+    const { count } = await prisma.rescheduleRequest.updateMany({ where: { id: r.id, status: 'PENDING' }, data: { status: 'REJECTED' } })
+    if (!count) continue
+    const b = r.booking
+    const mine = r.requestedById === b.parent.userId ? 'parent' : 'tutor'
+    await notify(r.requestedById, { type: 'RESCHEDULE_EXPIRED', title: 'Time change request expired',
+      message: `Your request to move the ${b.subject} lesson was not answered in time, so the lesson keeps its original time.`,
+      link: `/${mine}/bookings?booking=${publicReference(b)}` })
+    expired++
+  }
+  return { expired }
+}
+
 // One finite pass, shared by the local timer and the Hostinger cron entry point.
 export async function runHousekeeping(now = new Date()) {
   let firstError
@@ -144,6 +247,10 @@ export async function runHousekeeping(now = new Date()) {
   const { expired = 0 } = await run('booking expiry', () => expireStaleBookings(now))
   const { sent = 0 } = await run('lesson reminders', () => sendLessonReminders(now))
   const { sent: paymentReminders = 0 } = await run('payment reminders', () => sendPaymentReminders(now))
+  await run('address reminders', () => sendAddressReminders(now))
+  await run('report reminders', () => sendReportReminders(now))
+  await run('missing reports', () => flagMissingReports(now))
+  await run('reschedule expiry', () => expireRescheduleRequests(now))
   const { moved = 0 } = await run('student progression', () => promoteChildren(now))
   await run('push subscription cleanup', () => prisma.pushSubscription.deleteMany({ where: { expiresAt: { lte: now } } }))
   await run('verification upload cleanup', () => retryVerificationCleanups(now))

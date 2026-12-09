@@ -17,11 +17,11 @@ const hoursBefore = (b, h) => new Date(b.startAt.getTime() - h * 3_600_000)
 const reload = (b) => prisma.booking.findUnique({ where: { id: b.id } })
 
 describe('expiring bookings', () => {
-  test('an unanswered request expires at the lesson time, not before', async () => {
+  test('an unanswered request expires 3 hours before the lesson, when accepting closes', async () => {
     const b = await book('PENDING', '16:00')
-    await expireStaleBookings(hoursBefore(b, 1))
+    await expireStaleBookings(hoursBefore(b, 4))
     expect((await reload(b)).status).toBe('PENDING')
-    await expireStaleBookings(b.startAt)
+    await expireStaleBookings(hoursBefore(b, 3))
     const after = await reload(b)
     expect(after.status).toBe('CANCELLED')
     expect(after.cancelReason).toMatch(/did not respond/)

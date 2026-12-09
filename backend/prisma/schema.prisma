@@ -261,6 +261,7 @@ model TutorProfile {
   quickAdd              Json?     // the tutor's Quick add buttons on the availability page; null = the built-in ones
   commissionRate        Decimal?  @db.Decimal(5, 2) // per-tutor override; null = use platform base rate
   rateHistory           TutorRateChange[]
+  penalties             TutorPenalty[]
   isVerified            Boolean   @default(false)
   verificationSubmittedAt DateTime? // set when the tutor submits the setup for Admin review; null = still a draft
   ratingAvg             Float     @default(0)
@@ -465,6 +466,7 @@ model Booking {
   review      Review?
   reschedules RescheduleRequest[]
   complaints  Complaint[]
+  penalties   TutorPenalty[]
 
   @@index([tutorId, startAt])
   @@index([childId, startAt])
@@ -481,6 +483,21 @@ model RescheduleRequest {
   reason        String?
   status        RequestStatus @default(PENDING)
   createdAt     DateTime      @default(now())
+}
+
+// A fee taken from a tutor's earnings, e.g. cancelling a paid lesson less than 24 hours before it starts
+model TutorPenalty {
+  id        Int          @id @default(autoincrement())
+  tutorId   Int
+  tutor     TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  bookingId Int
+  booking   Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  kind      String       @db.VarChar(40)
+  amount    Decimal      @db.Decimal(10, 2)
+  reason    String       @db.VarChar(191)
+  createdAt DateTime     @default(now())
+
+  @@index([tutorId, createdAt])
 }
 
 model TutorRateChange {
