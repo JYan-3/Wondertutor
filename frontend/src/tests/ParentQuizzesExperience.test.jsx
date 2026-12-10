@@ -342,3 +342,26 @@ test('question navigation brings keyboard focus to the active question and revie
   fireEvent.click(screen.getAllByRole('button', { name: 'Edit answer' })[0])
   expect(screen.getByRole('heading', { name: 'Question 1 of 3' })).toHaveFocus()
 })
+
+
+test('returning to the catalogue fetches newly published quizzes without reloading the page', async () => {
+  setupApi()
+  render(<MemoryRouter><ParentQuizzes /></MemoryRouter>)
+  expect(await screen.findByText('Fractions')).toBeVisible()
+  const published = { ...quiz, id: 8, title: 'Newly published science quiz', subject: 'Science' }
+  api.get.mockImplementation(path => Promise.resolve({ data: path === '/parent/quizzes' ? { quizzes: [quiz, published] } : { attempts: [] } }))
+  fireEvent.focus(window)
+  expect(await screen.findByText(published.title)).toBeVisible()
+  expect(api.get).toHaveBeenLastCalledWith('/parent/quizzes', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+})
+
+test('parents can refresh the catalogue while keeping their search', async () => {
+  setupApi()
+  render(<MemoryRouter><ParentQuizzes /></MemoryRouter>)
+  expect(await screen.findByText('Fractions')).toBeVisible()
+  const search = screen.getByLabelText('Search')
+  fireEvent.change(search, { target: { value: 'Fractions' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh quizzes' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh quizzes' })).toBeEnabled())
+  expect(search).toHaveValue('Fractions')
+})

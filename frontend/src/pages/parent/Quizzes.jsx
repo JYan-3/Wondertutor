@@ -35,6 +35,26 @@ export default function ParentQuizzes() {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
   const [resultLoading, setResultLoading] = useState(false), [resultRetry, setResultRetry] = useState(0), [savedAttemptId, setSavedAttemptId] = useState(null)
   const [historyError, setHistoryError] = useState('')
+  const [catalogueRefreshing, setCatalogueRefreshing] = useState(false)
+  const catalogueRequest = useRef(null)
+  const refreshCatalogue = useCallback(async () => {
+    if (catalogueRequest.current) return
+    const controller = new AbortController()
+    catalogueRequest.current = controller
+    setCatalogueRefreshing(true)
+    try {
+      const response = await api.get('/parent/quizzes', { signal: controller.signal })
+      if (mounted.current && !controller.signal.aborted) {
+        setQuizzes(response.data.quizzes)
+        setError('')
+      }
+    } catch (e) {
+      if (mounted.current && !controller.signal.aborted) setError(errorMessage(e))
+    } finally {
+      if (catalogueRequest.current === controller) catalogueRequest.current = null
+      if (mounted.current) setCatalogueRefreshing(false)
+    }
+  }, [])
   const attemptParam = params.get('attempt') || '', childParam = params.get('child') || ''
   const selectedChild = children.find(c => matchesRecordRef(c, childParam))
   const child = String(selectedChild?.id || '')
@@ -66,8 +86,13 @@ export default function ParentQuizzes() {
   useEffect(() => {
     mounted.current = true
     load()
-    return () => { mounted.current = false }
+    return () => { mounted.current = false; catalogueRequest.current?.abort() }
   }, [load])
+  useEffect(() => {
+    if (loading || quiz || result || board) return
+    window.addEventListener('focus', refreshCatalogue)
+    return () => window.removeEventListener('focus', refreshCatalogue)
+  }, [loading, quiz, result, board, refreshCatalogue])
   useEffect(() => {
     if (!focusNavigation.current) return
     focusNavigation.current = false
@@ -197,6 +222,7 @@ export default function ParentQuizzes() {
     </>
     : board ? <SectionCard title={`${board.quiz.title} leaderboard`}><p className="mb-3 text-sm text-slate-600">Shows each learner’s latest fully marked score.</p>{board.entries.length ? <ol className="space-y-2">{board.entries.map((a, i) => <li key={i} className="parent-quiz-rank flex min-h-14 items-center gap-3 rounded-xl p-3"><span className="parent-quiz-rank-number" aria-label={`Rank ${a.rank}`}>{a.rank}</span><span className="min-w-0 flex-1 break-words font-semibold">{a.nickname}</span><strong>{a.score} / {a.maxScore}</strong></li>)}</ol> : <p>No completed scores yet.</p>}</SectionCard>
     : <>
+      <div className="flex justify-end"><button type="button" className="btn-outline min-h-11" disabled={catalogueRefreshing} onClick={refreshCatalogue}><Icon name="refresh" className="h-4 w-4" />{catalogueRefreshing ? 'Refreshing quizzes…' : 'Refresh quizzes'}</button></div>
       <section className="parent-quiz-hero card relative min-w-0 overflow-hidden p-5 sm:p-7"><div className="parent-quiz-hero-copy relative z-10"><span className="parent-quiz-kicker"><Icon name="sparkle" className="h-4 w-4" /> Practice zone</span><h2 className="mt-2 font-display text-2xl font-bold text-navy sm:text-3xl">A little practice goes a long way.</h2><p className="mt-2 max-w-lg text-sm text-slate-600 sm:text-base">Pick a tutor’s quiz and learn one question at a time.</p></div><img src="/img/art/student-workbook.png" alt="" aria-hidden="true" className="parent-quiz-hero-art" /></section>
       {!loading && !children.length && !error && <SectionCard title="Add a child to start practising"><p>Save your child’s details so their quiz scores and tutor feedback are saved with their quiz attempts.</p><Link className="btn-primary mt-4 min-h-11" to="/parent/children?add=1"><Icon name="plus" className="h-4 w-4" /> Add a child</Link></SectionCard>}
       {!loading && childParam && !selectedChild && children.length > 0 && <p role="status" className="text-sm text-slate-600">The linked child could not be found. Choose one of your children below.</p>}
